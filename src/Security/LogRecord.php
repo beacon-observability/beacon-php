@@ -21,7 +21,7 @@ final class LogRecord
         if (!is_string($id) || $id === '') { throw new \InvalidArgumentException('Missing Security event ID'); }
         unset($event['observed_at'], $event['occurrence_id']);
         return ['time_unix_nano' => (string) $time, 'body' => Contract::json($event),
-            'attributes' => ['event_id' => $id, 'source' => $event['source']]];
+            'attributes' => ['event_id' => $id, 'source' => $event['source'], 'language_version' => PHP_VERSION]];
     }
 
     private static function timestamp(string $value): int
