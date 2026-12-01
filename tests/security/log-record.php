@@ -11,7 +11,8 @@ foreach (glob($root . '/log-records/*.json') as $path) {
     $input = json_decode(file_get_contents($root . '/' . $inputName), true, flags: JSON_THROW_ON_ERROR);
     $expected = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
     $actual = LogRecord::bind($input);
-    if ($actual['time_unix_nano'] !== $expected['time_unix_nano'] || $actual['attributes'] != array_intersect_key($expected['attributes'], $actual['attributes'])
+    $expectedAttributes = ['event_id' => $expected['attributes']['event_id'], 'source' => $expected['attributes']['source'], 'language_version' => PHP_VERSION];
+    if ($actual['time_unix_nano'] !== $expected['time_unix_nano'] || $actual['attributes'] !== $expectedAttributes
         || json_decode($actual['body'], true) != json_decode($expected['body'], true) || str_contains($actual['body'], "\n")
         || $actual !== LogRecord::bind($input)) { throw new RuntimeException('Log binding: ' . $name); }
 }

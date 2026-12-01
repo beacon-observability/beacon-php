@@ -34,7 +34,7 @@ The release workflow additionally validates cold standalone installation across 
 ## Current Security log binding
 
 Current source pins Security specification
-`d9d76e5a41d974d294bb596e06918bb954319bf6` and output profile
+`e6cc821991b8e7ae5ac73937fe36dee3a197f868` and output profile
 `beacon-security-log-body-v1`. Each OTel LogRecord Body is compact single-line v2
 JSON. Only `observed_at` and `occurrence_id` move out of Body: event time uses the
 native timestamp, and occurrence identity uses log attribute `event_id`.
@@ -44,5 +44,6 @@ from the original logical event before compaction. Retransmissions retain time
 and identity. Body byte budgets and multipart planning use the final UTF-8 JSON.
 This source change does not establish acceptance for previously published releases.
 
+Finding and inventory logs include `language_version` from `PHP_VERSION`.
 Diagnostic JSONL retains `time_unix_nano`, `attributes`, and the compact `body`
 string in a local record wrapper. This wrapper is never transmitted as OTLP Body.

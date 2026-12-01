@@ -25,7 +25,13 @@ try {
     $error = stream_get_contents($pipes[2]);
     fclose($pipes[1]); fclose($pipes[2]);
     if (proc_close($process) !== 0 || $error !== '') { throw new RuntimeException('Periodic child failed: ' . $output . $error); }
-    $records = array_map(static fn (string $line): array => json_decode(json_decode($line, true)['body'], true) + ['event_time' => json_decode($line, true)['time_unix_nano']], file($path, FILE_IGNORE_NEW_LINES));
+    $records = array_map(static function (string $line): array {
+        $record = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+        if (($record['attributes']['language_version'] ?? null) !== PHP_VERSION) {
+            throw new RuntimeException('Inventory evidence must include the PHP version');
+        }
+        return json_decode($record['body'], true, flags: JSON_THROW_ON_ERROR) + ['event_time' => $record['time_unix_nano']];
+    }, file($path, FILE_IGNORE_NEW_LINES));
     if (count($records) < 3) { throw new RuntimeException('Initial, cooperative periodic, and shutdown inventory are required'); }
     foreach ($records as $index => $record) {
         if ($record['event_name'] !== 'beacon.security.sbom.inventory' || $record['instance_id'] !== $records[0]['instance_id']
