@@ -1,6 +1,6 @@
 {
   "name": "beacon-observability/beacon-php",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "type": "project",
   "license": "Apache-2.0",
   "require": {
