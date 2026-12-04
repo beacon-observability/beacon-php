@@ -2,7 +2,7 @@
 
 Security is experimental and opt-in. Current output uses only SIEM v1 envelopes
 with complete original serialized schema v2 evidence in `message`, pinned to
-[`4a30f30e1027568cfbcf8661079a072fc89bd825`](https://github.com/beacon-observability/beacon-security-spec/tree/4a30f30e1027568cfbcf8661079a072fc89bd825).
+[`4a30f30e1027568cfbcf8661079a072fc89bd825`](https://github.com/beacon-observability/beacon-spec/tree/4a30f30e1027568cfbcf8661079a072fc89bd825).
 Fingerprint v1 is unchanged. `resources/security-contract.json` records the wire
 profile and schema hashes; `beacon/scripts/check-project.php` validates them.
 The native hook engine remains in `beacon-php-instrumentation`.
