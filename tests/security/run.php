@@ -54,7 +54,7 @@ $_POST = $_COOKIE = [];
 for ($i = 0; $i < 2; ++$i) { $collector->observe('PDO::query', 'select PRIVATE_REQUEST_VALUE', 'sql_injection', 'sql_template'); }
 $collector->observe('PDO::query', 'select 1', 'sql_injection', 'sql_template');
 $collector->observe('exec', 'true', 'command_execution', 'shell_script');
-Sbom::snapshot($events);
+Sbom::snapshot($events, hrtime(true) / 1000000000);
 $records = $exporter->getStorage()->getArrayCopy();
 check(count($records) === 3, 'Request deduplication, command observation and inventory');
 $envelope = json_decode($records[0]->getBody(), true, flags: JSON_THROW_ON_ERROR);
@@ -86,7 +86,8 @@ $events->emit('beacon.security.health');
 check(count($exporter->getStorage()) === $before, 'No legacy health events');
 // Multipart planning includes escaping, Unicode and all enrichment in the final wire budget.
 $dependencies = array_map(static fn (int $i): array => ['name' => $i . str_repeat('"汉😀', 100), 'version' => '1'], range(0, 99));
-$events->inventory($dependencies, Contract::processTiming());
+$collectionTime = hrtime(true) / 1000000000;
+$events->inventory($dependencies, Contract::processTiming(), $collectionTime);
 $logs = $exporter->getStorage()->getArrayCopy();
 $parts = array_slice($logs, $before);
 check(count($parts) > 1, 'Multipart inventory');
@@ -98,9 +99,16 @@ foreach ($parts as $record) {
 }
 check($assembled === $dependencies, 'Every dependency appears exactly once');
 $before = count($logs);
-try { $events->inventory([['name' => str_repeat('x', 100000), 'version' => '1']], Contract::processTiming()); throw new RuntimeException('Expected overflow'); }
+try { $events->inventory([['name' => str_repeat('x', 100000), 'version' => '1']], Contract::processTiming(), $collectionTime + 300); throw new RuntimeException('Expected overflow'); }
 catch (OverflowException) { check(count($exporter->getStorage()) === $before, 'No partial inventory on oversized entry'); }
-$events->inventory([], Contract::processTiming());
+$events->inventory($dependencies, Contract::processTiming(), $collectionTime + 300);
+check(count($exporter->getStorage()) === $before, 'A failed collection does not advance the baseline');
+$events->inventory([], Contract::processTiming(), $collectionTime + 600);
+check(count($exporter->getStorage()) === $before + 1, 'Transition to an empty inventory emits once');
+$events->inventory([], Contract::processTiming(), $collectionTime + 2399);
+check(count($exporter->getStorage()) === $before + 1, 'Unchanged inventory skips before the resend deadline');
+$events->inventory([], Contract::processTiming(), $collectionTime + 2400);
+check(count($exporter->getStorage()) === $before + 2, 'Unchanged inventory resends at the deadline');
 $logs = $exporter->getStorage()->getArrayCopy();
 if (($path = getenv('BEACON_TEST_EVENTS')) !== false) {
     file_put_contents($path, implode("\n", array_map(static fn ($record): string => $record->getBody(), $logs)) . "\n");

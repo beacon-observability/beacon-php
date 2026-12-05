@@ -20,6 +20,7 @@ No Security-specific transport or service-name setting is added.
 | `BEACON_SECURITY_ENABLED` | `false` | Enable Security. |
 | `BEACON_SECURITY_SBOM_ENABLED` | `true` | Collect loaded dependencies while enabled. |
 | `BEACON_SECURITY_SBOM_REFRESH_SECONDS` | `300` | Positive integer delay after collection; invalid/zero uses 300. |
+| `BEACON_SECURITY_SBOM_RESEND_INTERVAL_SECONDS` | `1800` | Minimum elapsed time before resending an unchanged list. Invalid values use 1800. |
 | `BEACON_SECURITY_EXPORT_NO_EVIDENCE_ENABLED` | `false` | Include `no_evidence` findings in OTel and diagnostic JSONL. |
 | `BEACON_SECURITY_LOCAL_OUTPUT_ENABLED` | `false` | Enable private local diagnostics. |
 | `BEACON_SECURITY_OUTPUT` | system temp + `/beacon-security` | Base diagnostic directory. |
@@ -49,7 +50,7 @@ rather than assessed risk. Inventory success means successful local collection.
 
 Only finding and inventory event families are emitted. No independent health,
 summary, loss, failed-scan, or truncated-record replacement events are exported.
-Filtering precedes the 256-record admission budget and applies to both OTel and
+Filtering precedes the 256-finding admission budget and applies to both OTel and
 local evidence. Unknown and suspected remain eligible; inventory is unaffected.
 The current approximate classifier emits unknown, not new attack-analysis claims.
 Request-local repeated findings are deduplicated by their unchanged fingerprint.
@@ -70,9 +71,14 @@ Agent and its v1-body consumer together.
 
 PHP lacks an independent in-process background scheduler. This implementation
 collects initially during startup, checks the refresh deadline at selected native
-hook boundaries, and collects at shutdown before the host SDK flushes. Unchanged
-lists are republished when a deadline is observed. It installs no signal handler
-and changes no application event loop. Idle processes therefore do not publish at
+hook boundaries, and collects at shutdown before the host SDK flushes. Within one
+PHP execution lifecycle the agent publishes the first valid list, changes (including
+an empty list), and resends when due or after a part fails local emission. Set the
+resend interval equal to the collection delay to publish at each regular refresh.
+Consumers assessing freshness should allow for the resend interval and normal
+collection delay. Conventional PHP-FPM requests recreate userland state, so the
+publication baseline does not carry across requests in the same worker. It installs
+no signal handler and changes no application event loop. Idle processes do not publish at
 wall-clock intervals, and initial collection is synchronous: these remain explicit
 gaps against the standard's asynchronous, independent periodic lifecycle.
 
@@ -82,7 +88,8 @@ ticks, remaining stable across requests in one worker. Inventory timing uses
 time. Other platforms retain a lifecycle UUID but emit no inventory when process
 timing is unavailable. Loaded extensions and Composer packages with included files
 are observed dependencies, not a complete build graph. Capacity and scan failures
-emit no replacement. Local CycloneDX output is diagnostic only.
+emit no replacement. Opt-in `application.cdx.json` already uses compact CycloneDX 1.7
+with package-level detail, without component location evidence.
 
 Conventional CLI and PHP request lifecycles are covered. Long-running multi-request
 framework workers lack a request-reset adapter and remain unsupported for request
