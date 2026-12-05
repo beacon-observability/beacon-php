@@ -86,7 +86,7 @@ $events->emit('beacon.security.health');
 check(count($exporter->getStorage()) === $before, 'No legacy health events');
 // Multipart planning includes escaping, Unicode and all enrichment in the final wire budget.
 $dependencies = array_map(static fn (int $i): array => ['name' => $i . str_repeat('"汉😀', 100), 'version' => '1'], range(0, 99));
-$collectionTime = hrtime(true) / 1000000000;
+$collectionTime = ceil(hrtime(true) / 1000000000);
 $events->inventory($dependencies, Contract::processTiming(), $collectionTime);
 $logs = $exporter->getStorage()->getArrayCopy();
 $parts = array_slice($logs, $before);

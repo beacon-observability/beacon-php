@@ -24,7 +24,7 @@ final class Events
     private float $lastObserved = 0;
     private readonly int $resendSeconds;
     private ?array $lastAccepted = null;
-    private float $lastPublishedAt = 0;
+    private float $nextResendAt = 0;
     private bool $retryPublication = false;
     public int $apiCalls = 0;
     public int $failures = 0;
@@ -98,7 +98,7 @@ final class Events
     public function inventory(array $dependencies, array $timing, float $collectionTime): void
     {
         if (!$this->retryPublication && $dependencies === $this->lastAccepted
-            && $collectionTime - $this->lastPublishedAt < $this->resendSeconds) {
+            && $collectionTime < $this->nextResendAt) {
             return;
         }
         $now = max(microtime(true), $this->lastObserved + 0.000001);
@@ -135,7 +135,7 @@ final class Events
         }
         if ($admitted) {
             $this->lastAccepted = $dependencies;
-            $this->lastPublishedAt = $collectionTime;
+            $this->nextResendAt = $collectionTime + $this->resendSeconds;
             $this->retryPublication = false;
         }
     }
