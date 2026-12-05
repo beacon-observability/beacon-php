@@ -143,7 +143,7 @@ final class Runtime
     {
         $now = hrtime(true) / 1000000000;
         if (!$this->sbomEnabled || (!$force && $now < $this->nextInventory)) { return; }
-        try { Sbom::snapshot($this->events); } catch (\Throwable) { /* Preserve the previous successful inventory. */ }
+        try { Sbom::snapshot($this->events, $now); } catch (\Throwable) { /* Preserve the previous successful inventory. */ }
         $this->nextInventory = hrtime(true) / 1000000000 + $this->refreshSeconds;
     }
 }

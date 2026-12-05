@@ -18,10 +18,14 @@ final class Events
     private array $resource;
     private string $applicationId;
     private LoggerInterface $logger;
-    private int $records = 0;
+    private int $findingRecords = 0;
     private mixed $evidence = null;
     private ?string $directory = null;
     private float $lastObserved = 0;
+    private readonly int $resendSeconds;
+    private ?array $lastAccepted = null;
+    private float $nextResendAt = 0;
+    private bool $retryPublication = false;
     public int $apiCalls = 0;
     public int $failures = 0;
     public int $dropped = 0;
@@ -33,6 +37,8 @@ final class Events
         $name = (string) ($this->resource['service.name'] ?? 'unknown_service:php');
         $namespace = (string) ($this->resource['service.namespace'] ?? '');
         $this->applicationId = 'app-' . hash('sha256', $namespace . '|' . $name);
+        $resend = getenv('BEACON_SECURITY_SBOM_RESEND_INTERVAL_SECONDS') ?: '1800';
+        $this->resendSeconds = ctype_digit($resend) && (int) $resend > 0 ? min((int) $resend, 2147483647) : 1800;
         $this->identity = ['schema_version' => 2, 'instance_id' => Contract::processId()];
         if (Contract::enabled('BEACON_SECURITY_LOCAL_OUTPUT_ENABLED')) { $this->openDiagnostics(); }
     }
@@ -51,15 +57,16 @@ final class Events
         return LogRecord::bind($event)['body'];
     }
 
-    public function emit(string $name, array $payload = [], string $source = 'beacon_security', ?ContextInterface $context = null): void
+    public function emit(string $name, array $payload = [], string $source = 'beacon_security', ?ContextInterface $context = null): bool
     {
-        if (!in_array($name, ['beacon.security.finding', 'beacon.security.sbom.inventory'], true)) { return; }
-        if ($name === 'beacon.security.finding' && ($payload['attack_evidence']['status'] ?? '') === 'no_evidence'
-            && !Contract::enabled('BEACON_SECURITY_EXPORT_NO_EVIDENCE_ENABLED')) { return; }
+        if (!in_array($name, ['beacon.security.finding', 'beacon.security.sbom.inventory'], true)) { return false; }
+        $finding = $name === 'beacon.security.finding';
+        if ($finding && ($payload['attack_evidence']['status'] ?? '') === 'no_evidence'
+            && !Contract::enabled('BEACON_SECURITY_EXPORT_NO_EVIDENCE_ENABLED')) { return false; }
         $event = $this->event($name, $payload, $source);
         $bound = LogRecord::bind($event);
         $body = $bound['body'];
-        if (strlen($body) > self::MAX_BYTES && $name === 'beacon.security.finding') {
+        if (strlen($body) > self::MAX_BYTES && $finding) {
             foreach (['sources', 'propagation', 'ranges', 'stack'] as $field) { unset($event[$field]); }
             $event['evidence_sampled'] = false;
             $event['evidence_sample_reason'] = 'record_byte_limit';
@@ -67,14 +74,16 @@ final class Events
             $event['truncation_reason'] = 'record_byte_limit';
             $body = $this->wire($event);
         }
-        if (strlen($body) > self::MAX_BYTES || $this->records >= 256) { ++$this->dropped; return; }
-        ++$this->records;
+        if (strlen($body) > self::MAX_BYTES || ($finding && $this->findingRecords >= 256)) { ++$this->dropped; return false; }
+        if ($finding) { ++$this->findingRecords; }
+        $admitted = false;
         try {
             $this->logger->logRecordBuilder()->setSeverityNumber(9)->setSeverityText('INFO')
                 ->setEventName($name)->setAttributes(['event.name' => $name] + $bound['attributes'])
                 ->setTimestamp((int) $bound['time_unix_nano'])
                 ->setContext($context ?? false)->setBody($body)->emit();
             ++$this->apiCalls;
+            $admitted = true;
         } catch (\Throwable) { ++$this->failures; }
         $diagnostic = Contract::json(['time_unix_nano' => $bound['time_unix_nano'], 'body' => $body, 'attributes' => $bound['attributes']]);
         if (is_resource($this->evidence) && @fwrite($this->evidence, $diagnostic . "\n") !== strlen($diagnostic) + 1) {
@@ -82,11 +91,16 @@ final class Events
             $this->evidence = null;
             $this->snapshotFailed();
         }
+        return $admitted;
     }
 
     /** Validate every final part before emitting any, including escaping and Resource bytes. */
-    public function inventory(array $dependencies, array $timing): void
+    public function inventory(array $dependencies, array $timing, float $collectionTime): void
     {
+        if (!$this->retryPublication && $dependencies === $this->lastAccepted
+            && $collectionTime < $this->nextResendAt) {
+            return;
+        }
         $now = max(microtime(true), $this->lastObserved + 0.000001);
         $this->lastObserved = $now;
         $base = $timing + ['observed_at' => Contract::timestamp($now)];
@@ -113,8 +127,17 @@ final class Events
                 $parts[] = $part;
             }
         }
-        if ($this->records + count($parts) > 256) { $this->dropped += count($parts); return; }
-        foreach ($parts as $part) { $this->emit('beacon.security.sbom.inventory', $part, 'beacon_security_sbom'); }
+        if (count($parts) > 256) { throw new \OverflowException('Inventory exceeds part budget'); }
+        $this->retryPublication = true;
+        $admitted = true;
+        foreach ($parts as $part) {
+            $admitted = $this->emit('beacon.security.sbom.inventory', $part, 'beacon_security_sbom') && $admitted;
+        }
+        if ($admitted) {
+            $this->lastAccepted = $dependencies;
+            $this->nextResendAt = $collectionTime + $this->resendSeconds;
+            $this->retryPublication = false;
+        }
     }
 
     public function cyclonedx(array $dependencies, array $reasons): void

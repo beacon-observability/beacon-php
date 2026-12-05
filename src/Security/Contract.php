@@ -6,7 +6,7 @@ namespace Beacon\PHP\Security;
 
 final class Contract
 {
-    public const SPEC_COMMIT = 'e6cc821991b8e7ae5ac73937fe36dee3a197f868';
+    public const SPEC_COMMIT = '0037f5dbf0a71b85dc4596bf35fb0487117eea80';
     public const SCHEMA_VERSION = 2;
     public const FINGERPRINT_VERSION = 1;
 

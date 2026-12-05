@@ -13,7 +13,7 @@ mkdir($directory, 0700);
 $path = $directory . '/evidence.jsonl';
 $environment = array_merge(getenv(), [
     'BEACON_SECURITY_ENABLED' => 'true', 'BEACON_SECURITY_LOCAL_OUTPUT_ENABLED' => 'true',
-    'BEACON_SECURITY_SBOM_REFRESH_SECONDS' => '1', 'BEACON_SECURITY_SBOM_ENABLED' => 'true',
+    'BEACON_SECURITY_SBOM_REFRESH_SECONDS' => '1', 'BEACON_SECURITY_SBOM_RESEND_INTERVAL_SECONDS' => '1', 'BEACON_SECURITY_SBOM_ENABLED' => 'true',
     'BEACON_SECURITY_EVIDENCE_FILE' => $path, 'BEACON_SECURITY_OUTPUT' => $directory,
     'OTEL_PHP_AUTOLOAD_ENABLED' => 'false', 'OTEL_SDK_DISABLED' => 'false',
 ]);
@@ -32,14 +32,14 @@ try {
         }
         return json_decode($record['body'], true, flags: JSON_THROW_ON_ERROR) + ['event_time' => $record['time_unix_nano']];
     }, file($path, FILE_IGNORE_NEW_LINES));
-    if (count($records) < 3) { throw new RuntimeException('Initial, cooperative periodic, and shutdown inventory are required'); }
+    if (count($records) !== 2) { throw new RuntimeException('Expected startup and due periodic inventory; unchanged shutdown must not republish early'); }
     foreach ($records as $index => $record) {
         if ($record['event_name'] !== 'beacon.security.sbom.inventory' || $record['instance_id'] !== $records[0]['instance_id']
             || $record['started_at'] !== $records[0]['started_at'] || ($index > 0 && $record['event_time'] <= $records[$index - 1]['event_time'])) {
             throw new RuntimeException('Inventory process identity or timing changed');
         }
     }
-    if ($records[1]['dependencies'] !== $records[2]['dependencies']) { throw new RuntimeException('Unchanged inventory must be republished'); }
+    if ($records[0]['dependencies'] !== $records[1]['dependencies']) { throw new RuntimeException('Expected a timed resend of the unchanged inventory'); }
 } finally {
     foreach (glob($directory . '/php-*/*') as $file) { unlink($file); }
     foreach (glob($directory . '/php-*') as $dir) { rmdir($dir); }

@@ -8,7 +8,7 @@ use Composer\InstalledVersions;
 
 final class Sbom
 {
-    public static function snapshot(Events $events): void
+    public static function snapshot(Events $events, float $collectionTime): void
     {
         $timing = Contract::processTiming();
         $dependencies = [];
@@ -56,8 +56,8 @@ final class Sbom
                 }
             }
         }
-        usort($dependencies, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']));
-        $events->inventory($dependencies, $timing);
+        usort($dependencies, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']) ?: strcmp($a['version'], $b['version']));
+        $events->inventory($dependencies, $timing, $collectionTime);
         $events->cyclonedx($dependencies, $reasons);
     }
 }
