@@ -1,10 +1,10 @@
 # Beacon PHP Security
 
-Security is experimental and opt-in. Current output uses only SIEM v1 envelopes
-with complete original serialized schema v2 evidence in `message`, pinned to
-[`4a30f30e1027568cfbcf8661079a072fc89bd825`](https://github.com/beacon-observability/beacon-spec/tree/4a30f30e1027568cfbcf8661079a072fc89bd825).
+Security is experimental and opt-in. The OTLP LogRecord Body carries compact
+schema-v2 JSON using the `beacon-security-log-body-v1` profile, pinned to
+[`0037f5dbf0a71b85dc4596bf35fb0487117eea80`](https://github.com/beacon-observability/beacon-spec/tree/0037f5dbf0a71b85dc4596bf35fb0487117eea80).
 Fingerprint v1 is unchanged. `resources/security-contract.json` records the wire
-profile and schema hashes; `beacon/scripts/check-project.php` validates them.
+profile and schema hashes. `beacon/scripts/check-project.php` validates them.
 The native hook engine remains in `beacon-php-instrumentation`.
 
 ## Enablement and configuration
@@ -33,20 +33,13 @@ not durable multi-process history or confirmation of backend delivery.
 
 ## Output and migration
 
-OTel Logs retain scope `io.beacon.security`, INFO severity, native event name and
-`event.name`/`source` attributes. Body and diagnostic JSONL contain the same SIEM
-envelope. The fifteen base fields are extended by required process `instance_id`
-and available `trace_id`, `span_id`, and numeric `trace_flags`. The native log is
-associated with the invocation span, including a request-entry span; no different
-span is substituted when unavailable. Old `server_span_id` and `current_span_id`
-fields are absent. `message` retains the exact original serialized v2 evidence.
-
-Resource `service.name` supplies service, configured `tenant.id` supplies tenant,
-and missing tenant becomes `default`. Programmatic custom Resources must be passed
-to `Events` or also configured through the standard Resource environment bindings.
-Verified actor and trusted client-IP enrichment are unavailable and remain empty.
-Finding outcome is `unknown` and severity `informational`, reflecting log level
-rather than assessed risk. Inventory success means successful local collection.
+OTel Logs use scope `io.beacon.security`, INFO severity and native event names.
+Parse the Body once as a compact schema-v2 JSON object. Read event time from
+native `time_unix_nano` and occurrence identity from `attributes.event_id`.
+The Body carries `source` and process `instance_id`; findings include available
+invocation trace and span IDs. LogRecord attributes include `source` and
+`language_version` (the PHP runtime version). Local diagnostic JSONL wraps the
+compact `body` string with `time_unix_nano` and `attributes`.
 
 Only finding and inventory event families are emitted. No independent health,
 summary, loss, failed-scan, or truncated-record replacement events are exported.
@@ -55,17 +48,15 @@ local evidence. Unknown and suspected remain eligible; inventory is unaffected.
 The current approximate classifier emits unknown, not new attack-analysis claims.
 Request-local repeated findings are deduplicated by their unchanged fingerprint.
 
-Final serialized envelope bytes, including JSON escaping and enrichment, must fit
-65536 bytes. Findings may omit optional evidence with explicit truncation markers;
-unrepresentable records are dropped without shortening `message` after projection.
-Inventory parts retain every dependency exactly once. All parts are planned and
-validated before any are emitted, with stable deterministic IDs and shared timing.
-Successful empty lists can clear inventory. Consumers assemble all parts before
-replacement; a failed scan or incomplete round must preserve the previous list.
+The compact UTF-8 Body must fit 65536 bytes. Findings may omit optional
+evidence with explicit truncation markers. Oversized records are dropped.
+All inventory parts are planned and validated before emission. Consumers
+assemble the complete round before replacing a previous list, including when
+a complete round reports an empty list.
 
-Update consumers to parse `message` before upgrading. There is no legacy-output
-switch. Historical stored records remain unchanged. Rollback requires the previous
-Agent and its v1-body consumer together.
+Update consumers that expect the older v1 Body or SIEM `message` wrapper
+before upgrading. To roll back to Agent 1.3.1, restore its installer,
+runtime and matching v1 Body consumer together.
 
 ## Runtime inventory limitations
 
@@ -132,6 +123,6 @@ and explicitly configured OTel identity remain visible, as required for diagnosi
 
 Run `composer check`, `php tests/security/siem.php` and the native-hook/lifecycle
 checks with the matching Beacon extension. `tests/security/verify-events.py`
-validates both envelopes and decoded v2 messages against the pinned schemas.
-`tests/security/verify-collector.py` requires actual Collector receipt and matching
-native/body invocation IDs. Collector receipt does not establish backend storage.
+validates compact Bodies and the metadata in diagnostic JSONL wrappers.
+`tests/security/verify-collector.py` checks actual Collector receipt, Body
+schema and trace correlation. Collector receipt does not establish backend storage.
