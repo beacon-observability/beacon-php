@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Beacon\PHP\Security;
 
+use OpenTelemetry\SDK\Resource\ResourceInfo;
+
 /** Native hooks remain in beacon-php-instrumentation; these are Beacon-only observers. */
 final class Runtime
 {
     private static ?self $instance = null;
+    private static int $agentWork = 0;
     private bool $busy = false;
     private bool $closed = false;
     private Events $events;
@@ -16,37 +19,43 @@ final class Runtime
     private readonly bool $sbomEnabled;
     private float $nextInventory = 0;
     private int $refreshSeconds;
+    private readonly int $pid;
 
-    public static function boot(): void
+    public static function boot(?ResourceInfo $resource = null): void
     {
+        if (self::$instance !== null && self::$instance->pid !== getmypid()) {
+            self::$instance->events->cancel();
+            self::$instance = null;
+        }
         if (self::$instance !== null || !Contract::enabled('BEACON_SECURITY_ENABLED')
-            || Contract::enabled('OTEL_SDK_DISABLED') || PHP_SAPI === 'phpdbg') {
+            || Contract::enabled('OTEL_SDK_DISABLED') || PHP_SAPI === 'phpdbg'
+            || !in_array(getenv('BEACON_SECURITY_RUNTIME_PROFILE') ?: 'request', ['request', 'cli'], true)) {
             return;
         }
         try {
-            self::$instance = new self();
+            self::$instance = new self($resource);
         } catch (\Throwable) {
             // Instrumentation must never fail application startup or reveal application data.
         }
     }
 
-    private function __construct()
+    private function __construct(?ResourceInfo $resource)
     {
+        $this->pid = getmypid();
         $this->sbomEnabled = Contract::enabled('BEACON_SECURITY_SBOM_ENABLED', true);
         $this->busy = true;
         $available = function_exists('OpenTelemetry\\Instrumentation\\hook');
         if ($available) {
             $this->installHooks();
         }
-        $this->events = new Events();
+        $this->events = new Events($resource);
         $this->collector = new Collector($this->events);
         $refresh = getenv('BEACON_SECURITY_SBOM_REFRESH_SECONDS') ?: '300';
         $this->refreshSeconds = ctype_digit($refresh) && (int) $refresh > 0 ? min((int) $refresh, 2147483647) : 300;
         $this->refreshInventory();
         $this->busy = false;
-        // Register after provider initialization; emit SBOM before the SDK shutdown callback
-        // by using OTel's shutdown handler, whose callbacks execute in reverse order.
-        \OpenTelemetry\SDK\Common\Util\ShutdownHandler::register([$this, 'shutdown']);
+        // Security owns its lifecycle and never initializes or flushes a Logs provider.
+        register_shutdown_function([$this, 'shutdown']);
     }
 
     private function installHooks(): void
@@ -78,6 +87,7 @@ final class Runtime
     {
         $name = ($class === null ? '' : $class . '::') . $function;
         $ok = \OpenTelemetry\Instrumentation\hook($class, $function, function (mixed $object, array $params) use ($name, $function, $argument, $rule, $role, $operation, $pathRole): void {
+            if ($this->pid !== getmypid()) { return; } // Inherited hooks cannot send parent events.
             if ($this->busy || $this->closed || $this->isAgentWork()) {
                 return;
             }
@@ -119,6 +129,7 @@ final class Runtime
 
     private function isAgentWork(): bool
     {
+        if (self::$agentWork > 0) { return true; }
         if (!defined('BEACON_STANDALONE_RUNTIME_ROOT')) { return false; }
         $root = str_replace('\\', '/', (string) constant('BEACON_STANDALONE_RUNTIME_ROOT')) . '/';
         foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 8) as $frame) {
@@ -131,13 +142,35 @@ final class Runtime
 
     public function shutdown(): void
     {
+        if ($this->pid !== getmypid()) { $this->events->cancel(); return; }
         if ($this->closed) {
             return;
         }
         $this->closed = true;
         $this->busy = true;
-        $this->refreshInventory(true);
+        try { $this->refreshInventory(true); $this->events->shutdown(); }
+        catch (\Throwable) { $this->events->cancel(); }
     }
+
+    /** Keep direct Events API use from recursively observing owned network/file work. */
+    public static function guard(callable $operation): mixed
+    {
+        ++self::$agentWork;
+        try { return $operation(); } finally { --self::$agentWork; }
+    }
+
+    /** Explicit cooperative progress point for CLI loops and request completion adapters. */
+    public static function progress(): void
+    {
+        $runtime = self::$instance;
+        if ($runtime === null || $runtime->closed || $runtime->busy || $runtime->pid !== getmypid()) { return; }
+        $runtime->busy = true;
+        try { $runtime->refreshInventory(); $runtime->events->progress(); }
+        catch (\Throwable) { /* Telemetry must not escape into application code. */ }
+        finally { $runtime->busy = false; }
+    }
+
+    public static function diagnostics(): ?array { return self::$instance?->events->diagnostics(); }
 
     private function refreshInventory(bool $force = false): void
     {

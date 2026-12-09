@@ -31,19 +31,13 @@ vendor/bin/beacon-php doctor
 
 The release workflow additionally validates cold standalone installation across PHP 8.2–8.4, real framework/client spans, PHP-FPM/Apache startup, and actual OTLP receipt. See [release process](RELEASING.md) for runtime/installer builds.
 
-## Current Security log binding
+## Current Security protocol
 
-Current source pins Security specification
-`e6cc821991b8e7ae5ac73937fe36dee3a197f868` and output profile
-`beacon-security-log-body-v1`. Each OTel LogRecord Body is compact single-line v2
-JSON. Only `observed_at` and `occurrence_id` move out of Body: event time uses the
-native timestamp, and occurrence identity uses log attribute `event_id`.
-`source` stays in Body and attributes. All remaining fields retain their original
-paths; there is no SIEM envelope or `message` wrapper. Inventory IDs are computed
-from the original logical event before compaction. Retransmissions retain time
-and identity. Body byte budgets and multipart planning use the final UTF-8 JSON.
-This source change does not establish acceptance for previously published releases.
+Security uses `beacon-security-proto-v1`, generated from merged beacon-spec
+`32f53856e702a7fa215f8f8a0bbca2c246a93c4f`. Findings and runtime SBOM have
+independent bounded HTTP queues and connections, separate from OTel Logs.
+Fingerprint v1 and opt-in private JSONL/CycloneDX formats remain available.
+HTTP requires curl with asynchronous DNS; gRPC is unavailable.
 
-Finding and inventory logs include `language_version` from `PHP_VERSION`.
-Diagnostic JSONL retains `time_unix_nano`, `attributes`, and the compact `body`
-string in a local record wrapper. This wrapper is never transmitted as OTLP Body.
+See [Security configuration, Resource integration and migration](../docs/security.md)
+for settings and explicit CLI/FPM, periodic-publication and backend validation limits.

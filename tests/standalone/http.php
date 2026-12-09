@@ -12,7 +12,7 @@ copy(__DIR__ . '/fixtures/http.php', $base . '/public/index.php');
 file_put_contents($base . '/config/app.php', '<?php return ["key" => "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "cipher" => "AES-256-CBC", "debug" => true];');
 $endpoint = $argv[1] ?? 'http://127.0.0.1:4318';
 $environment = array_merge(getenv(), ['BEACON_TEST_APP_AUTOLOAD' => $root . '/beacon/runtime/vendor/autoload.php', 'BEACON_SECURITY_ENABLED' => 'true',
-    'OTEL_SERVICE_NAME' => 'beacon-standalone-http-validation', 'OTEL_TRACES_EXPORTER' => 'otlp', 'OTEL_LOGS_EXPORTER' => 'otlp',
+    'OTEL_SERVICE_NAME' => 'beacon-standalone-http-validation', 'OTEL_TRACES_EXPORTER' => 'otlp', 'OTEL_LOGS_EXPORTER' => 'none',
     'OTEL_EXPORTER_OTLP_ENDPOINT' => $endpoint, 'OTEL_EXPORTER_OTLP_PROTOCOL' => 'http/protobuf', 'OTEL_METRICS_EXPORTER' => 'none',
     'OTEL_BSP_SCHEDULE_DELAY' => '1', 'OTEL_BSP_MAX_EXPORT_BATCH_SIZE' => '1', 'OTEL_BSP_MAX_QUEUE_SIZE' => '16']);
 // Ask the OS for a free loopback port. Server startup is checked before every request.

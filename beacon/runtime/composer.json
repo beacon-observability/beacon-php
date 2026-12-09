@@ -15,11 +15,14 @@
     "open-telemetry/opentelemetry-auto-curl": "^0.4",
     "open-telemetry/opentelemetry-auto-laravel": "^1.10",
     "open-telemetry/opentelemetry-auto-symfony": "^1.7",
-    "open-telemetry/opentelemetry-auto-guzzle": "^1.5"
+    "open-telemetry/opentelemetry-auto-guzzle": "^1.5",
+    "google/protobuf": "^4.28 || ^5.0"
   },
   "autoload": {
     "psr-4": {
-      "Beacon\\PHP\\": "app/src/"
+      "Beacon\\PHP\\": "app/src/",
+      "Beacon\\Security\\V1\\": "app/src/Security/Generated/Beacon/Security/V1/",
+      "GPBMetadata\\Beacon\\Security\\V1\\": "app/src/Security/Generated/GPBMetadata/Beacon/Security/V1/"
     }
   },
   "config": {

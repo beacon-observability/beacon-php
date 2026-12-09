@@ -83,6 +83,18 @@ foreach (['schema_sha256' => 'beacon-security-event-v2.schema.json', 'siem_schem
     }
 }
 
+$wire = $security['wire'] ?? [];
+if (($wire['commit'] ?? '') !== \Beacon\PHP\Security\Contract::WIRE_SPEC_COMMIT
+    || ($security['output_profile'] ?? '') !== \Beacon\PHP\Security\Contract::OUTPUT_PROFILE
+    || count($wire['source_sha256'] ?? []) !== 4 || count($wire['generated_sha256'] ?? []) !== 30) {
+    $fail('Security wire provenance must match the pinned implementation');
+}
+foreach (array_merge($wire['source_sha256'] ?? [], $wire['generated_sha256'] ?? []) as $path => $hash) {
+    if (!is_file($root . '/' . $path) || hash_file('sha256', $root . '/' . $path) !== $hash) {
+        $fail('Security wire artifact drift: ' . $path);
+    }
+}
+
 $composer = json_decode((string) file_get_contents($root . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
 if (($composer['name'] ?? null) !== 'beacon-observability/beacon-php') {
     $fail('Composer package name is incorrect');

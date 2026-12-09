@@ -15,6 +15,7 @@ params = {'SCRIPT_FILENAME': filename, 'SCRIPT_NAME': '/index.php', 'REQUEST_MET
           'REQUEST_URI': '/index.php', 'QUERY_STRING': '', 'SERVER_PROTOCOL': 'HTTP/1.1',
           'SERVER_NAME': 'localhost', 'SERVER_PORT': '80', 'REMOTE_ADDR': '127.0.0.1',
           'HTTP_TRACEPARENT': '00-12345678901234567890123456789012-1234567890123456-01'}
+params.update(dict(argument.split('=', 1) for argument in sys.argv[3:]))
 body = b''
 for key, value in params.items():
     key, value = key.encode(), value.encode()

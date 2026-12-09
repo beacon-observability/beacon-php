@@ -27,7 +27,11 @@ final class Diagnostics
                 'fingerprint_version' => Security\Contract::FINGERPRINT_VERSION,
                 'output_profile' => Security\Contract::OUTPUT_PROFILE,
                 'export_no_evidence_enabled' => Security\Contract::enabled('BEACON_SECURITY_EXPORT_NO_EVIDENCE_ENABLED'),
-                'delivery' => 'otel_api_only_no_receiver_acknowledgement',
+                'wire_spec_commit' => Security\Contract::WIRE_SPEC_COMMIT,
+                'delivery' => Security\Runtime::diagnostics(),
+                'configuration_errors' => (new Security\ExporterConfig())->errors,
+                'transports' => ['http' => Security\HttpTransport::available(), 'grpc' => false],
+                'lifecycle' => 'request_or_cooperative_cli_no_idle_timer',
             ],
             'checks' => [
                 self::check('PHP >= 8.2', version_compare(PHP_VERSION, '8.2.0', '>='), PHP_VERSION),
@@ -64,8 +68,8 @@ final class Diagnostics
             fprintf($stream, "[%s] %s: %s\n", $check['status'], $check['name'], $check['detail']);
         }
 
-        fprintf($stream, "[INFO] Beacon Security: %s (schema=2, fingerprint=1, profile=beacon-security-siem-v1; no receiver acknowledgement)\n",
-            ($report['security']['enabled'] ?? false) ? 'enabled' : 'disabled');
+        fprintf($stream, "[INFO] Beacon Security: %s (local schema=2, fingerprint=1, profile=%s; backend receipt unverified)\n",
+            ($report['security']['enabled'] ?? false) ? 'enabled' : 'disabled', Security\Contract::OUTPUT_PROFILE);
 
         $installed = array_filter($report['components'], static fn (array $component): bool => $component['installed']);
         if ($installed === []) {

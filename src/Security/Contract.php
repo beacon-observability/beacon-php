@@ -10,7 +10,8 @@ final class Contract
     public const SCHEMA_VERSION = 2;
     public const FINGERPRINT_VERSION = 1;
 
-    public const OUTPUT_PROFILE = 'beacon-security-log-body-v1';
+    public const WIRE_SPEC_COMMIT = '32f53856e702a7fa215f8f8a0bbca2c246a93c4f';
+    public const OUTPUT_PROFILE = 'beacon-security-proto-v1';
 
     public static function uuid(): string
     {
@@ -23,7 +24,8 @@ final class Contract
 
     public static function processId(): string
     {
-        static $id;
+        static $id, $pid;
+        if ($pid !== getmypid()) { $id = null; $pid = getmypid(); }
         if ($id !== null) { return $id; }
         $stat = @file_get_contents('/proc/self/stat');
         $boot = @file_get_contents('/proc/sys/kernel/random/boot_id');
@@ -47,8 +49,10 @@ final class Contract
         // Linux exports /proc process start in USER_HZ ticks (100 per second).
         $fields = preg_split('/\s+/', substr($stat, strrpos($stat, ')') + 2));
         $elapsed = max(0, (float) explode(' ', $uptime)[0] - ((int) $fields[19]) / 100);
-        static $started;
-        $started ??= self::timestamp((int) $bootTime[1] + ((int) $fields[19]) / 100);
+        static $started, $pid;
+        if ($pid !== getmypid()) { $started = null; $pid = getmypid(); }
+        $ticks = (int) $fields[19];
+        $started ??= gmdate('Y-m-d\\TH:i:s', (int) $bootTime[1] + intdiv($ticks, 100)) . sprintf('.%02d0000Z', $ticks % 100);
         return ['started_at' => $started, 'uptime_ms' => (int) ($elapsed * 1000)];
     }
 

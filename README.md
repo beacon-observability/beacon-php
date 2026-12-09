@@ -68,8 +68,9 @@ php beacon-setup.php --php-bin=all --enable-security
 ```
 
 Alternatively set `BEACON_SECURITY_ENABLED=true` in the application environment. Security and local
-output are disabled by default. Security reuses OTLP Logs, so the Collector must enable a **logs**
-pipeline. Findings are conservative observations, not confirmed vulnerabilities.
+output are disabled by default. Remote Security uses its own HTTP/protobuf endpoint and defaults to disabled.
+Configure `BEACON_SECURITY_EXPORTER_MODE=http` and `BEACON_SECURITY_EXPORTER_ENDPOINT`;
+a protocol-capable receiver is required. A generic OTLP Collector is insufficient. Findings are conservative observations, not confirmed vulnerabilities.
 See [Security coverage and configuration](docs/security.md).
 
 ## Development
@@ -88,18 +89,13 @@ See [the project boundary](beacon/README.md), [upstream component policy](beacon
 
 Apache License 2.0. See [LICENSE](LICENSE).
 
-## Current Security log binding
+## Current Security protocol
 
-Current source pins Security specification
-`e6cc821991b8e7ae5ac73937fe36dee3a197f868` and output profile
-`beacon-security-log-body-v1`. Each OTel LogRecord Body is compact single-line v2
-JSON. Only `observed_at` and `occurrence_id` move out of Body: event time uses the
-native timestamp, and occurrence identity uses log attribute `event_id`.
-`source` stays in Body and attributes. All remaining fields retain their original
-paths; there is no SIEM envelope or `message` wrapper. Inventory IDs are computed
-from the original logical event before compaction. Retransmissions retain time
-and identity. Body byte budgets and multipart planning use the final UTF-8 JSON.
-This source change does not establish acceptance for previously published releases.
+Security uses `beacon-security-proto-v1`, generated from merged beacon-spec
+`32f53856e702a7fa215f8f8a0bbca2c246a93c4f`. Findings and runtime SBOM have
+independent bounded HTTP queues and connections, separate from OTel Logs.
+Fingerprint v1 and opt-in private JSONL/CycloneDX formats remain available.
+HTTP requires curl with asynchronous DNS; gRPC is unavailable.
 
-Diagnostic JSONL retains `time_unix_nano`, `attributes`, and the compact `body`
-string in a local record wrapper. This wrapper is never transmitted as OTLP Body.
+See [Security configuration, Resource integration and migration](docs/security.md)
+for settings and explicit CLI/FPM, periodic-publication and backend validation limits.

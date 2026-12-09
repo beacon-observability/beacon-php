@@ -12,7 +12,8 @@ $checks = [
     'runtime_loaded' => $status === 'ready' && class_exists('BeaconStandalone\\Beacon\\PHP\\Standalone\\Runtime', false),
 ];
 if (in_array('--json', $argv, true)) {
-    echo json_encode(['version' => $metadata['version'], 'mode' => 'standalone', 'status' => $status, 'checks' => $checks], JSON_THROW_ON_ERROR) . "\n";
+    echo json_encode(['version' => $metadata['version'], 'mode' => 'standalone', 'status' => $status, 'checks' => $checks,
+        'security' => $metadata['security_spec'], 'security_transports' => ['http' => class_exists('BeaconStandalone\\Beacon\\PHP\\Security\\HttpTransport') && \BeaconStandalone\Beacon\PHP\Security\HttpTransport::available(), 'grpc' => false]], JSON_THROW_ON_ERROR) . "\n";
 } else {
     echo 'Beacon PHP ' . $metadata['version'] . ' (standalone, ' . $status . ")\n";
     foreach ($checks as $name => $ok) {
