@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Beacon\PHP\Security\Events;
+use Beacon\PHP\Security\Contract;
 use Beacon\PHP\Security\ExporterConfig;
 use Beacon\PHP\Security\Delivery;
+use Beacon\PHP\Security\SnapshotHash;
 use Beacon\PHP\Security\Wire;
 use Beacon\Security\V1 as Proto;
 
@@ -55,6 +57,33 @@ for ($index = 0; $index < 256; ++$index) { $message->setEventId('priority-' . $i
 insist(!$delivery->enqueue($message), 'Priority also bounded');
 $delivery->close(); $delivery->close();
 insist($delivery->stats['dropped'] === ExporterConfig::QUEUE_EVENTS + 2, 'Queue shutdown losses counted once');
+
+foreach ([0, 1, 8, 9] as $headroom) {
+    peer([], static function (ExporterConfig $config, string $path) use ($headroom): void {
+        $resource = ['service.name' => 'sbom-size-boundary'];
+        $dependencies = [['name' => 'package', 'version' => '1']];
+        $collectionId = '00000000-0000-4000-8000-000000000000';
+        $expected = new Proto\PublishSbomRequest(['context' => Wire::context($resource), 'snapshot' => new Proto\SbomSnapshot([
+            'event_id' => 'sbom-' . $collectionId . ':0', 'collection_id' => $collectionId,
+            'instance_id' => Contract::processId(), 'time_unix_nano' => Wire::now(),
+            'dependencies' => [new Proto\Component($dependencies[0])], 'snapshot_hash' => SnapshotHash::digest($dependencies),
+        ])]);
+        $expectedBytes = strlen($expected->serializeToString());
+        $config->maxBytes = $expectedBytes + $headroom;
+        $events = new Events($resource, $config);
+        $events->inventory($dependencies, [], 1);
+        insist($events->diagnostics()['sbom']['admitted'] === 1, 'Final single-part ID must fit with headroom=' . $headroom);
+        $events->shutdown();
+        $records = capture($path);
+        insist(count($records) === 1 && $events->diagnostics()['sbom']['accepted'] === 1, 'Boundary snapshot delivered once');
+        $body = base64_decode($records[0]['body']);
+        insist(strlen($body) === $expectedBytes && strlen($body) <= $config->maxBytes, 'Final single-part envelope uses its actual ID size');
+        $request = new Proto\PublishSbomRequest(); $request->mergeFromString($body); Wire::validateRequest($request);
+        $snapshot = $request->getSnapshot();
+        insist($snapshot->getEventId() === 'sbom-' . $snapshot->getCollectionId() . ':0', 'Unpadded single-part ID');
+        insist(!$snapshot->hasPartIndex() && !$snapshot->hasPartCount(), 'Boundary snapshot stays single-part');
+    });
+}
 
 peer([], static function (ExporterConfig $config, string $path): void {
     $config->maxBytes = 800;

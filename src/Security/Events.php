@@ -130,14 +130,15 @@ final class Events
     private function snapshots(array $dependencies, array $timing): array
     {
         $id = Contract::uuid();
-        $base = ['collection_id' => $id, 'event_id' => 'sbom-' . $id . ':0000000000', 'instance_id' => $this->instanceId(),
+        $base = ['collection_id' => $id, 'event_id' => 'sbom-' . $id . ':0', 'instance_id' => $this->instanceId(),
             'time_unix_nano' => Wire::now(), 'snapshot_hash' => SnapshotHash::digest($dependencies)];
         if (isset($timing['started_at'])) { $base['started_at_unix_nano'] = Wire::timestamp($timing['started_at']); }
         if (isset($timing['uptime_ms'])) { $base['uptime_ms'] = $timing['uptime_ms']; }
         $components = array_map(static fn (array $d): Proto\Component => new Proto\Component(SnapshotHash::component($d)), $dependencies);
         $whole = new Proto\SbomSnapshot($base + ['dependencies' => $components]);
         if ($this->sbom->fits($whole)) { Wire::validateSnapshot($whole); return [$whole]; }
-        $metadata = $base + ['part_index' => 4294967295, 'part_count' => 4294967295];
+        $metadata = array_replace($base, ['event_id' => 'sbom-' . $id . ':0000000000',
+            'part_index' => 4294967295, 'part_count' => 4294967295]);
         $fixed = $this->sbom->size(new Proto\SbomSnapshot($metadata));
         // Reserve the enclosing message's maximum length-varint growth. Measure each
         // component once through the generated codec instead of reserializing prefixes.
