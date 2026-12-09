@@ -108,7 +108,10 @@ final class Events
     public function inventory(array $dependencies, array $timing, float $collectionTime): void
     {
         $base = $timing + ['observed_at' => Contract::timestamp(microtime(true))];
-        if (is_resource($this->evidence) && $this->due('local', $dependencies, $collectionTime)) {
+        // The retained local v2 schema requires process timing. Do not fabricate it
+        // when unavailable; the dedicated protocol independently supports absence.
+        if (is_resource($this->evidence) && isset($timing['started_at'], $timing['uptime_ms'])
+            && $this->due('local', $dependencies, $collectionTime)) {
             try {
                 $parts = $this->localParts($dependencies, $base);
                 $admitted = true;

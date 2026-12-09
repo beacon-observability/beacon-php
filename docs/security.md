@@ -135,7 +135,9 @@ due unchanged and previously failed-admission rounds publish with fresh
 collection IDs, frozen time/process timing, stable part IDs and a mandatory
 full-list canonical SHA-256, even for an empty inventory. All parts use the same
 hash; single-part snapshots omit both part fields. Failed scans never become
-empty replacements. Unknown process timing is omitted. Local CycloneDX writes
+empty replacements. Unknown process timing is omitted on the wire; the retained local v2 inventory
+record is skipped when timing is unavailable, since that schema requires it.
+Local CycloneDX writes
 independently of remote configuration, sizing, queues and delivery failures;
 local write failures do not block remote admission.
 
