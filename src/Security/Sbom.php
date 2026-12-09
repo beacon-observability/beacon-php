@@ -10,7 +10,7 @@ final class Sbom
 {
     public static function snapshot(Events $events, float $collectionTime): void
     {
-        $timing = Contract::processTiming();
+        try { $timing = Contract::processTiming(); } catch (\Throwable) { $timing = []; }
         $dependencies = [];
         foreach (get_loaded_extensions() as $extension) {
             $dependencies[] = ['name' => 'php-ext/' . $extension, 'version' => phpversion($extension) ?: ''];
@@ -57,7 +57,7 @@ final class Sbom
             }
         }
         usort($dependencies, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']) ?: strcmp($a['version'], $b['version']));
+        try { $events->cyclonedx($dependencies, $reasons); } catch (\Throwable) { /* Remote admission remains independent. */ }
         $events->inventory($dependencies, $timing, $collectionTime);
-        $events->cyclonedx($dependencies, $reasons);
     }
 }

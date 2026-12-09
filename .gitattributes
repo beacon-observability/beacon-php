@@ -14,3 +14,7 @@
 
 # Preserve immutable specification schema and reference-vector bytes on Windows.
 /tests/security/spec/** text eol=lf
+
+# Preserve exact compiler output and pinned conformance fixtures.
+src/Security/Generated/** linguist-generated=true whitespace=-blank-at-eof
+tests/security/wire/spec/** linguist-vendored=true -whitespace

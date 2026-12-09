@@ -30,7 +30,7 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
           coverage: none
-          extensions: pdo_sqlite, curl, zip
+          extensions: pdo_sqlite, curl, zip, bcmath
       - name: Checkout pinned Beacon extension
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,6 +58,26 @@ jobs:
         run: |
           composer install --prefer-dist --no-progress --no-interaction
           BEACON_TEST_EVENTS=/tmp/security-events.jsonl BEACON_TEST_HOOK_EVENTS=/tmp/security-hook-events.jsonl composer check
+      - name: Verify pinned Security protobuf artifacts
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes protobuf-compiler
+          git clone --filter=blob:none https://github.com/beacon-observability/beacon-spec.git /tmp/beacon-security-spec
+          python3 beacon/scripts/security-proto.py --check --spec-dir /tmp/beacon-security-spec
+      - name: Verify Security FPM request lifecycle
+        run: |
+          sudo apt-get install --yes php${{ matrix.php-version }}-fpm
+          BEACON_TEST_FPM_NATIVE_EXTENSION="${PWD}/.beacon-extension/ext/modules/opentelemetry.so" BEACON_TEST_FPM="$(command -v php-fpm${{ matrix.php-version }})" php tests/security/wire/fpm.php
+      - name: Verify application native protobuf extension compatibility
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+          extensions: pdo_sqlite, curl, zip, bcmath, protobuf
+      - name: Test Security with native protobuf
+        run: |
+          php tests/security/wire/receiver.php
+          php tests/security/wire/tls.php
       - name: Validate Security event schemas
         run: |
           python3 -m venv /tmp/security-schema-venv
@@ -72,6 +92,7 @@ jobs:
           composer archive --format=zip --dir=dist
           php beacon/scripts/build-installer.php
           php tests/standalone/project.php "$(command -v composer)"
+          php tests/security/wire/standalone.php
       - name: Verify standalone HTTP and real OTLP receipt
         if: matrix.php-version == '8.4'
         shell: bash
@@ -112,6 +133,23 @@ jobs:
             dist/beacon-setup.php
             dist/beacon-php-runtime-*.tar.gz
           if-no-files-found: error
+
+  security-http-64:
+    name: Security Symfony HTTP 6.4
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.2'
+          coverage: none
+          extensions: curl, bcmath, mbstring
+      - name: Install Symfony 6.4 transport variant
+        run: composer update symfony/http-client --with='symfony/http-client:^6.4' --ignore-platform-req=ext-opentelemetry --no-progress --no-interaction
+      - name: Verify real HTTP and TLS controls on Symfony 6.4
+        run: php tests/security/wire/tls.php
 
   standalone:
     name: Standalone PHP ${{ matrix.php-version }}

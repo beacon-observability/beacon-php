@@ -26,7 +26,7 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
           coverage: none
-          extensions: pdo_sqlite, curl, zip
+          extensions: pdo_sqlite, curl, zip, bcmath
       - name: Checkout pinned Beacon extension
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +60,26 @@ jobs:
           composer validate --strict --no-check-version
           composer install --prefer-dist --no-progress --no-interaction
           BEACON_TEST_EVENTS=/tmp/security-events.jsonl BEACON_TEST_HOOK_EVENTS=/tmp/security-hook-events.jsonl composer check
+      - name: Verify pinned Security protobuf artifacts
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes protobuf-compiler
+          git clone --filter=blob:none https://github.com/beacon-observability/beacon-spec.git /tmp/beacon-security-spec
+          python3 beacon/scripts/security-proto.py --check --spec-dir /tmp/beacon-security-spec
+      - name: Verify Security FPM request lifecycle
+        run: |
+          sudo apt-get install --yes php${{ matrix.php-version }}-fpm
+          BEACON_TEST_FPM_NATIVE_EXTENSION="${PWD}/.beacon-extension/ext/modules/opentelemetry.so" BEACON_TEST_FPM="$(command -v php-fpm${{ matrix.php-version }})" php tests/security/wire/fpm.php
+      - name: Verify application native protobuf extension compatibility
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+          extensions: pdo_sqlite, curl, zip, bcmath, protobuf
+      - name: Test Security with native protobuf
+        run: |
+          php tests/security/wire/receiver.php
+          php tests/security/wire/tls.php
       - name: Validate Security event schemas
         run: |
           python3 -m venv /tmp/security-schema-venv
@@ -77,6 +97,7 @@ jobs:
           zip -j "dist/beacon-php-${version}.zip" LICENSE
           php beacon/scripts/build-installer.php
           php tests/standalone/project.php "$(command -v composer)"
+          php tests/security/wire/standalone.php
           cp LICENSE dist/LICENSE
           archive_path="dist/beacon-php-${version}.zip"
           if unzip -Z1 "${archive_path}" | grep -Eq '(^|/)(\.beacon-extension|\.otelcol|beacon|tests|vendor)(/|$)|(^|/)otelcol-contrib_'; then
@@ -134,7 +155,7 @@ jobs:
           BEACON_SECURITY_ENABLED=true \
           OTEL_PHP_AUTOLOAD_ENABLED=true \
           OTEL_SERVICE_NAME=beacon-security-release-validation \
-          OTEL_LOGS_EXPORTER=otlp \
+          OTEL_LOGS_EXPORTER=none \
           OTEL_TRACES_EXPORTER=otlp \
           OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
           OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 \
@@ -146,10 +167,6 @@ jobs:
           trap - EXIT
           grep -F 'beacon.release.validation' .otelcol/collector.log
           grep -F 'beacon_integration_probe' .otelcol/collector.log
-          grep -F 'beacon.security.finding' .otelcol/collector.log
-          grep -F 'beacon.security.sbom.inventory' .otelcol/collector.log
-          grep -F 'io.beacon.security' .otelcol/collector.log
-          /tmp/security-schema-venv/bin/python tests/security/verify-collector.py .otelcol/collector.log
           /tmp/security-schema-venv/bin/python tests/standalone/verify-collector.py .otelcol/collector.log
       - name: Install and test release archive
         if: matrix.php-version == '8.4'

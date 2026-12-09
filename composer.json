@@ -19,7 +19,8 @@
         "open-telemetry/api": "^1.10",
         "open-telemetry/exporter-otlp": "^1.4",
         "open-telemetry/sdk": "^1.15",
-        "symfony/http-client": "^6.4 || ^7.0"
+        "symfony/http-client": "^6.4 || ^7.0",
+        "google/protobuf": "^4.28 || ^5.0"
     },
     "suggest": {
         "open-telemetry/opentelemetry-auto-curl": "Automatically instrument the PHP curl extension.",
@@ -27,11 +28,14 @@
         "open-telemetry/opentelemetry-auto-laravel": "Automatically instrument Laravel applications.",
         "open-telemetry/opentelemetry-auto-mysqli": "Automatically instrument mysqli database calls.",
         "open-telemetry/opentelemetry-auto-pdo": "Automatically instrument PDO database calls.",
-        "open-telemetry/opentelemetry-auto-symfony": "Automatically instrument Symfony applications."
+        "open-telemetry/opentelemetry-auto-symfony": "Automatically instrument Symfony applications.",
+        "ext-curl": "Security HTTP/protobuf export requires curl with asynchronous DNS."
     },
     "autoload": {
         "psr-4": {
-            "Beacon\\PHP\\": "src/"
+            "Beacon\\PHP\\": "src/",
+            "Beacon\\Security\\V1\\": "src/Security/Generated/Beacon/Security/V1/",
+            "GPBMetadata\\Beacon\\Security\\V1\\": "src/Security/Generated/GPBMetadata/Beacon/Security/V1/"
         },
         "files": [
             "src/Security/_autoload.php"
@@ -49,7 +53,11 @@
             "@php tests/security/hooks.php",
             "@php tests/security/lifecycle.php",
             "@php tests/security/http.php",
-            "@php tests/security/periodic.php"
+            "@php tests/security/periodic.php",
+            "@php tests/security/wire/receiver.php",
+            "@php tests/security/wire/tls.php",
+            "@php tests/security/wire/configuration.php",
+            "@php tests/security/wire/lifecycle.php"
         ],
         "check": [
             "@php bin/beacon-php --version",
@@ -77,5 +85,8 @@
             "php-http/discovery": false
         },
         "sort-packages": true
+    },
+    "require-dev": {
+        "ext-bcmath": "*"
     }
 }
