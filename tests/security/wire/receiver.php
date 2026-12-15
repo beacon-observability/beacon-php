@@ -6,6 +6,14 @@ use Beacon\PHP\Security\SnapshotHash;
 require __DIR__ . '/codec.php';
 require __DIR__ . '/Receiver.php';
 
+foreach ($manifest['vectors'] as $vector) {
+    $ids = (new SecurityReceiver())->receive(request($vector['name']));
+    $expected = json_decode(file_get_contents(__DIR__ . '/spec/' . $vector['name'] . '/response.json'), true, flags: JSON_THROW_ON_ERROR);
+    $rejections = array_map(static fn (string $id): array => ['event_id' => $id, 'code' => 'invalid_event', 'retryable' => false], $ids);
+    $actual = $ids === [] ? [] : ['partial_success' => ['rejected_events' => count($ids), 'rejected' => $rejections]];
+    verify($expected === $actual, $vector['name'] . ': fresh receiver response');
+}
+
 $scenarios = json_decode(file_get_contents(__DIR__ . '/spec/receiver-scenarios.json'), true, flags: JSON_THROW_ON_ERROR);
 foreach ($scenarios['scenarios'] as $scenario) {
     $receiver = new SecurityReceiver();

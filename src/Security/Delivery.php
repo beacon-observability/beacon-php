@@ -164,13 +164,14 @@ final class Delivery
             return;
         }
         if ($status === 413 && count($this->active['items']) > 1) {
+            // Apply one wait to the parent. Both children inherit the same ready
+            // time, attempt count and absolute expiry.
+            $this->retry($httpDelay);
+            if ($this->active === null) { return; }
             $job = $this->active;
-            if ($job['attempts'] >= $this->config->attempts) { $this->finish($job['items'], 'dropped'); $this->active = null; return; }
-            $this->stats['retried'] += count($job['items']);
             foreach (array_chunk($job['items'], (int) ceil(count($job['items']) / 2)) as $items) {
                 $split = $job;
                 $split['items'] = $items;
-                $split['flight'] = false;
                 array_unshift($this->jobs, $split);
             }
             $this->active = null;

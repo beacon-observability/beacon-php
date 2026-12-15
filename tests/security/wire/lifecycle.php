@@ -92,7 +92,9 @@ peer([], static function (ExporterConfig $config, string $path): void {
     $deadline = microtime(true) + 5;
     while ($events->diagnostics()['sbom']['accepted'] < 256 && microtime(true) < $deadline) { $events->progress(true); usleep(1000); }
     insist($events->diagnostics()['sbom']['accepted'] === 256, 'SBOM queue drained');
-    $events->inventory([['name' => 'failed-admission']], [], 258);
+    // A was accepted, B failed, then the inventory returned to A before resend was due.
+    $events->inventory([['name' => '255']], [], 258);
+    $events->inventory([['name' => '255']], [], 259);
     $events->shutdown();
     insist(count(capture($path)) === 257 && $events->diagnostics()['sbom']['accepted'] === 257, 'Failed admission does not advance publication baseline');
 });

@@ -20,6 +20,7 @@ final class Events
     private ?string $directory = null;
     private readonly int $resendSeconds;
     private array $baselines = [];
+    private array $retryPublication = [];
     private ExporterConfig $config;
     private Delivery $findings;
     private Delivery $sbom;
@@ -102,7 +103,7 @@ final class Events
 
     private function due(string $path, array $dependencies, float $time): bool
     {
-        return !isset($this->baselines[$path]) || $this->baselines[$path][0] !== $dependencies || $time >= $this->baselines[$path][1];
+        return !empty($this->retryPublication[$path]) || !isset($this->baselines[$path]) || $this->baselines[$path][0] !== $dependencies || $time >= $this->baselines[$path][1];
     }
 
     public function inventory(array $dependencies, array $timing, float $collectionTime): void
@@ -113,16 +114,24 @@ final class Events
         if (is_resource($this->evidence) && isset($timing['started_at'], $timing['uptime_ms'])
             && $this->due('local', $dependencies, $collectionTime)) {
             try {
+                $this->retryPublication['local'] = true;
                 $parts = $this->localParts($dependencies, $base);
                 $admitted = true;
                 foreach ($parts as $part) { $admitted = $this->diagnostic($this->event('beacon.security.sbom.inventory', $part, 'beacon_security_sbom')) && $admitted; }
-                if ($admitted) { $this->baselines['local'] = [$dependencies, $collectionTime + $this->resendSeconds]; }
+                if ($admitted) {
+                    $this->baselines['local'] = [$dependencies, $collectionTime + $this->resendSeconds];
+                    $this->retryPublication['local'] = false;
+                }
             } catch (\Throwable) { ++$this->failures; }
         }
         if (!$this->sbom->enabled() || !$this->due('remote', $dependencies, $collectionTime)) { return; }
         try {
+            $this->retryPublication['remote'] = true;
             $parts = $this->snapshots($dependencies, $timing);
-            if ($this->sbom->enqueueCollection($parts)) { $this->baselines['remote'] = [$dependencies, $collectionTime + $this->resendSeconds]; }
+            if ($this->sbom->enqueueCollection($parts)) {
+                $this->baselines['remote'] = [$dependencies, $collectionTime + $this->resendSeconds];
+                $this->retryPublication['remote'] = false;
+            }
         } catch (\Throwable) { ++$this->failures; ++$this->dropped; }
     }
 

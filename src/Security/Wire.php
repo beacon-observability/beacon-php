@@ -42,7 +42,6 @@ final class Wire
 
     public static function context(array $resource): Proto\ExportContext
     {
-        unset($resource['process.command_args'], $resource['process.command_line']);
         return new Proto\ExportContext([
             'producer' => new Proto\ProducerInfo(['language' => 'php', 'language_version' => PHP_VERSION,
                 'implementation' => 'beacon-php', 'implementation_version' => Version::VERSION]),
@@ -55,6 +54,9 @@ final class Wire
     {
         $result = [];
         foreach ($attributes as $key => $value) {
+            if (preg_match('/^process\.(command|command_line|command_args|owner)$|api[._-]?key|token|secret|password|authorization|credential/i', (string) $key)) {
+                continue;
+            }
             $result[] = new Proto\KeyValue(['key' => (string) $key, 'value' => self::value($value)]);
         }
         return $result;
@@ -63,7 +65,9 @@ final class Wire
     private static function value(mixed $value): Proto\AttributeValue
     {
         $result = new Proto\AttributeValue();
-        if (is_string($value)) { $result->setStringValue($value); }
+        if (is_string($value)) {
+            $result->setStringValue(preg_match('~://\S*[?@]~', $value) ? '[REDACTED]' : $value);
+        }
         elseif (is_bool($value)) { $result->setBoolValue($value); }
         elseif (is_int($value)) { $result->setIntValue($value); }
         elseif (is_float($value) && is_finite($value)) { $result->setDoubleValue($value); }

@@ -26,7 +26,8 @@ $logs = new class implements LoggerProviderInterface {
 };
 $exporter = new InMemoryExporter();
 $resource = ResourceInfo::create(Attributes::create(['service.name' => 'custom-sdk-service', 'int' => 42, 'bool' => true,
-    'array' => [1, 0, 2], 'process.command_line' => 'SECRET_COMMAND', 'process.command_args' => ['SECRET_ARG']]));
+    'array' => [1, 0, 2], 'process.command' => 'SECRET_CMD', 'process.owner' => 'SECRET_OWNER',
+    'apiKey' => 'SECRET_API', 'links' => ['https://example.invalid/?token=SECRET_URL'], 'process.command_line' => 'SECRET_COMMAND', 'process.command_args' => ['SECRET_ARG']]));
 $traces = TracerProvider::builder()->setResource($resource)->addSpanProcessor(new SimpleSpanProcessor($exporter))->build();
 $scope = Configurator::create()->withLoggerProvider($logs)->withTracerProvider($traces)->activate();
 putenv('OTEL_LOGS_EXPORTER=none');
@@ -121,6 +122,16 @@ foreach ([['delay_headers' => 0.5], ['body' => base64_encode(str_repeat('x', 20)
         $events->shutdown();
         insist(microtime(true) - $start < 0.3 && count(capture($path)) === 1, 'One absolute headers/body deadline');
         insist($events->diagnostics()['findings']['dropped'] === 1, 'Deadline loss counted once');
+    });
+}
+foreach ([[1, '0'], [3, '60']] as [$attempts, $hint]) {
+    peer(['findings' => [['status' => 413, 'retry_after' => $hint]]], static function (ExporterConfig $config, string $path) use ($attempts): void {
+        $config->attempts = $attempts;
+        $config->elapsed = 600;
+        $events = new Events([], $config);
+        foreach (['a', 'b'] as $id) { $events->emit('beacon.security.finding', finding($id)); }
+        $events->shutdown();
+        insist(count(capture($path)) === 1 && $events->diagnostics()['findings']['dropped'] === 2, '413 respects attempt and delay budgets');
     });
 }
 peer(['findings' => [['status' => 413], [], []]], static function (ExporterConfig $config, string $path): void {
