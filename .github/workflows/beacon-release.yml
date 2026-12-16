@@ -102,7 +102,9 @@ jobs:
           php tests/security/wire/standalone.php
           cp LICENSE dist/LICENSE
           archive_path="dist/beacon-php-${version}.zip"
-          if unzip -Z1 "${archive_path}" | grep -Eq '(^|/)(\.beacon-extension|\.otelcol|beacon|tests|vendor)(/|$)|(^|/)otelcol-contrib_'; then
+          # Only these pinned wire schemas legitimately contain a beacon/ path segment.
+          unzip -Z1 "${archive_path}" > "${RUNNER_TEMP}/beacon-archive-files"
+          if grep -Ev '^resources/security-wire/proto/beacon/security/v1/(common|export|finding|sbom)\.proto$' "${RUNNER_TEMP}/beacon-archive-files" | grep -E '(^|/)(\.beacon-extension|\.otelcol|beacon|tests|vendor)(/|$)|(^|/)otelcol-contrib_'; then
             echo 'Release archive contains development or CI-only content.' >&2
             exit 1
           fi
