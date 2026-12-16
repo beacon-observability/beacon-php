@@ -12,7 +12,7 @@ if (($argv[1] ?? '') === '--child') {
     putenv('BEACON_SECURITY_BOOTSTRAP=manual');
     require $root . '/vendor/autoload.php';
     $application = new Proto\Finding(['event_id' => 'application-owned']);
-    require $root . '/dist/beacon-php-runtime-1.3.2/bootstrap.php';
+    require $root . '/dist/beacon-php-runtime-' . Beacon\PHP\Version::VERSION . '/bootstrap.php';
     $_GET = ['q' => 'PRIVATE_STANDALONE_WIRE'];
     (new PDO('sqlite::memory:'))->query("SELECT 'PRIVATE_STANDALONE_WIRE'");
     if ($application->getEventId() !== 'application-owned') { throw new RuntimeException('Application protobuf changed'); }

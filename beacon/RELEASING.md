@@ -43,9 +43,8 @@ claiming additional platform/framework support. Never publish the unresolved sou
 
 - Keep the GitHub Release title to `vX.Y.Z`; do not repeat the project/version
   as an H1 in the body.
-- Use `Changes`, `Upgrade`, `Distribution`, and `Validation` H2 sections,
-  omitting sections that do not apply. Prefer short bullets and a small table
-  for breaking field migrations.
+- Lead with `Breaking Changes`, then include relevant `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security` sections. Reserve `Security` for vulnerability fixes.
+- Include migration and rollback actions under `Upgrade` when needed. End with a full changelog comparison link.
 - Keep each paragraph and list item on one physical line. Do not manually
   hard-wrap prose for an 80-column editor: GitHub Release rendering can turn
   those breaks into fragmented lines.
