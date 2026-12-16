@@ -6,7 +6,7 @@ namespace Beacon\PHP;
 
 final class Version
 {
-    public const VERSION = '1.3.2';
+    public const VERSION = '1.3.3';
 
     private function __construct()
     {
