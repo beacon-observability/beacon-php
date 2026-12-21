@@ -49,7 +49,7 @@ $beaconPreviousPrepend = (static function (): ?string {
             \BeaconStandalone\Beacon\PHP\Standalone\Runtime::boot();
             define('BEACON_STANDALONE_STATUS', 'ready');
         } else {
-            if (getenv('BEACON_DBM_PROPAGATION_MODE') !== false || get_cfg_var('beacon.dbm.propagation.mode') !== false) {
+            if (getenv('BEACON_DBM_PROPAGATION_MODE') !== false) {
                 $beaconTracing = false;
                 $runtime = $settings['runtime_dir'] ?? __DIR__;
                 $dbm = require $runtime . '/autoload.php';

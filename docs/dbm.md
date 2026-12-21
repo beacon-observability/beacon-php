@@ -23,12 +23,14 @@ export BEACON_SERVICE_MAPPING='postgresql=orders-db,mysql=inventory,mariadb=cata
 | `service` | Static service and target metadata | Static metadata |
 | `full` | Static metadata and the current database CLIENT span's traceparent when available | Static metadata only |
 
-The PHP startup INI keys `beacon.dbm.propagation.mode` and `beacon.dbm.always-append-sql-comment`
-take precedence over their respective environment variables. ASCII whitespace is trimmed.
-Blank values fall through to the next source. Values are case-insensitive.
-An invalid nonblank value produces one startup warning without the value and selects
-the affected default. The placement flag accepts `true` or `false` and is ignored when disabled.
-To roll back, set the highest-priority mode to `disabled` and restart the workers.
+The standalone runtime reads these two settings only from environment variables.
+PHP INI directives and CLI `-d` values have no effect. PHP converts unquoted `false`
+and an empty INI value to the same string, so an INI override could silently change placement.
+The runtime trims ASCII whitespace and compares values case-insensitively. Missing and
+blank settings use their defaults without a warning. An invalid nonblank value produces
+one startup warning without the value and selects the affected default. The placement
+flag accepts only `true` or `false`, defaults to `false` and is ignored when disabled.
+To roll back, set `BEACON_DBM_PROPAGATION_MODE=disabled` and restart the workers.
 
 Comments normally precede the first SQL token. Set the placement flag to `true` for routers
 that require the original leading keyword. Calls and PostgreSQL optimizer hints use append
@@ -46,7 +48,7 @@ additional SQL queries. It identifies MariaDB using the mysqlnd handshake versio
 
 ## Tested paths
 
-The live tests use CLI PHP 8.3.35 and 8.4.29, Beacon native extension 1.5.0
+The live tests use CLI PHP 8.2.37, 8.3.35 and 8.4.29, Beacon native extension 1.5.0
 (`97000861a7720142084fe44ce718af60afad1e94`) and official auto-pdo 0.6.0.
 
 | Path | Verification and limits |
@@ -84,7 +86,7 @@ php beacon/scripts/build-runtime.php
 bash tests/dbm/live.sh
 ```
 
-The script creates disposable databases on loopback, runs seven scenarios per engine
+The script creates disposable databases on loopback, runs DBM and configuration scenarios per engine
 and removes the containers and their temporary volumes. Tests compare server-observed SQL
 with in-memory spans and check Security findings. They do not validate an external OTLP
 receiver, a PHP-FPM deployment or database monitoring ingestion.

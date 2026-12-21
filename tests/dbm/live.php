@@ -18,7 +18,7 @@ function verify(bool $ok, string $message): void
 $scenario = $argv[1] ?? '';
 if ($scenario === '') {
     $directory = sys_get_temp_dir() . '/dbm-' . bin2hex(random_bytes(8));
-    mkdir($directory, 0700);
+    verify(mkdir($directory, 0700), 'temporary Security evidence directory');
     putenv('BEACON_SECURITY_OUTPUT=' . $directory);
     putenv('BEACON_SECURITY_EVIDENCE_FILE=' . $directory . '/events.jsonl');
     foreach (['disabled', 'service', 'full', 'unsampled', 'no-sdk', 'no-pdo', 'append'] as $name) {
@@ -32,14 +32,47 @@ if ($scenario === '') {
     foreach (glob($directory . '/php-*') as $path) { rmdir($path); }
     unlink($directory . '/events.jsonl');
     rmdir($directory);
+    putenv('BEACON_SECURITY_OUTPUT');
+    putenv('BEACON_SECURITY_EVIDENCE_FILE');
+    // Each child boots the built runtime with real Zend INI parsing. Only environment
+    // variables configure standalone DBM, even if a similarly named directive exists.
+    $cases = [
+        // Environment mode, environment placement, INI mode, INI placement, expected scenario, warnings.
+        'unset' => [null, null, 'full', 'true', 'disabled', 0],
+        'blank' => [" \t ", '', '"full"', '"true"', 'disabled', 0],
+        'bare-true' => ['service', 'false', 'disabled', 'true', 'service', 0],
+        'bare-false' => ['full', 'true', 'off', 'false', 'append', 0],
+        'quoted-true' => ['service', null, '"full"', '"true"', 'service', 0],
+        'quoted-false' => [" FULL\t", " TRUE ", '"disabled"', '"false"', 'append', 0],
+        'blank-placement' => ['service', " \t ", '', '1', 'service', 0],
+        'invalid-mode' => ['PRIVATE_INVALID', 'true', 'full', 'false', 'disabled', 1],
+        'invalid-placement' => ['service', 'yes', 'full', 'true', 'service', 1],
+        'numeric-placement' => ['service', '1', 'full', 'on', 'service', 1],
+    ];
+    foreach ($cases as $name => [$mode, $append, $iniMode, $iniAppend, $expected, $warnings]) {
+        $env = getenv();
+        unset($env['BEACON_DBM_PROPAGATION_MODE'], $env['BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT']);
+        if ($mode !== null) { $env['BEACON_DBM_PROPAGATION_MODE'] = $mode; }
+        if ($append !== null) { $env['BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT'] = $append; }
+        $process = proc_open([PHP_BINARY, '-d', 'error_log=',
+            '-d', "beacon.dbm.propagation.mode=$iniMode", '-d', "beacon.dbm.always-append-sql-comment=$iniAppend",
+            __FILE__, $expected, $name], [STDIN, STDOUT, ['pipe', 'w']], $pipes, null, $env);
+        $messages = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        verify(proc_close($process) === 0, $name . ' ' . $messages);
+        verify(substr_count($messages, 'Beacon DBM: invalid configuration') === $warnings
+            && !str_contains($messages, 'PRIVATE_INVALID'), "$name startup warning");
+    }
     echo "DBM live checks and Security assertions passed.\n";
     exit;
 }
 $mode = in_array($scenario, ['disabled', 'service'], true) ? $scenario : 'full';
 $tracing = !in_array($scenario, ['no-sdk', 'no-pdo'], true);
 $dynamic = $mode === 'full' && $tracing;
-putenv('BEACON_DBM_PROPAGATION_MODE=' . $mode);
-putenv('BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=' . ($scenario === 'append' ? 'true' : 'false'));
+if (!isset($argv[2])) {
+    putenv('BEACON_DBM_PROPAGATION_MODE=' . $mode);
+    putenv('BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=' . ($scenario === 'append' ? 'true' : 'false'));
+}
 putenv('BEACON_SERVICE_MAPPING=postgres=pg-store,mysql=my-store,mariadb=maria-store');
 putenv('OTEL_PHP_DISABLED_INSTRUMENTATIONS=' . ($scenario === 'no-pdo' ? 'pdo' : ''));
 putenv('OTEL_PHP_INSTRUMENTATION_PDO_DISTRIBUTE_STATEMENT_TO_LINKED_SPANS=true');
@@ -150,7 +183,7 @@ foreach (['postgresql' => 'pg-store', 'mysql' => 'my-store', 'mariadb' => 'maria
         $_GET = [];
     }
     $pdo->exec('DROP TABLE dbm_probe');
-    echo "$scenario $system " . $pdo->getAttribute(PDO::ATTR_SERVER_VERSION) . " passed\n";
+    echo ($argv[2] ?? $scenario) . " $system " . $pdo->getAttribute(PDO::ATTR_SERVER_VERSION) . " passed\n";
 }
 foreach ($exporter->getSpans() as $span) {
     $text = $span->getAttributes()->get('db.query.text');

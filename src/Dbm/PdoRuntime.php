@@ -39,9 +39,6 @@ final class PdoRuntime
         $config = Config::parse([
             'BEACON_DBM_PROPAGATION_MODE' => getenv('BEACON_DBM_PROPAGATION_MODE'),
             'BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT' => getenv('BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT'),
-        ], [
-            'beacon.dbm.propagation.mode' => get_cfg_var('beacon.dbm.propagation.mode'),
-            'beacon.dbm.always-append-sql-comment' => get_cfg_var('beacon.dbm.always-append-sql-comment'),
         ]);
         if ($config->mode === 'disabled' || !extension_loaded('opentelemetry') || !extension_loaded('pdo')) { return null; }
         $runtime = new self($config, $tracing);
