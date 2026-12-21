@@ -59,6 +59,12 @@ php beacon-setup.php uninstall --php-bin=all
 See [standalone deployment and compatibility](docs/standalone.md) for offline installation,
 existing startup hooks, rollback and advanced Composer project integration.
 
+## Database monitoring (experimental, opt-in)
+
+The development standalone runtime can add service metadata and optional trace context to
+synchronous PDO queries. The default is disabled. See the [DBM configuration and tested driver matrix](docs/dbm.md)
+before enabling SQL comments.
+
 ## Security (experimental, opt-in)
 
 Enable Security during installation or an idempotent reinstall:
