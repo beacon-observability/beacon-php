@@ -42,12 +42,21 @@ $beaconPreviousPrepend = (static function (): ?string {
                 }
                 return ['packages' => $records, 'truncated' => false];
             };
-            require $runtime . '/autoload.php';
+            $dbm = require $runtime . '/autoload.php';
             \BeaconStandalone\Beacon\PHP\Security\Runtime::boot();
+            $dbm?->afterInstrumentation();
             \BeaconStandalone\OpenTelemetry\API\Globals::tracerProvider();
             \BeaconStandalone\Beacon\PHP\Standalone\Runtime::boot();
             define('BEACON_STANDALONE_STATUS', 'ready');
-        } else { define('BEACON_STANDALONE_STATUS', 'disabled'); }
+        } else {
+            if (getenv('BEACON_DBM_PROPAGATION_MODE') !== false) {
+                $beaconTracing = false;
+                $runtime = $settings['runtime_dir'] ?? __DIR__;
+                $dbm = require $runtime . '/autoload.php';
+                $dbm?->afterInstrumentation();
+            }
+            define('BEACON_STANDALONE_STATUS', 'disabled');
+        }
     } catch (Throwable $error) {
         define('BEACON_STANDALONE_STATUS', 'failed');
         error_log('Beacon PHP initialization failed (' . get_class($error) . ')');

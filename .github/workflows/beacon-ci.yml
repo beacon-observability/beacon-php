@@ -75,7 +75,7 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
           coverage: none
-          extensions: pdo_sqlite, curl, zip, bcmath, protobuf
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, curl, zip, bcmath, protobuf
       - name: Test Security with native protobuf
         run: |
           php tests/security/wire/receiver.php
@@ -95,6 +95,9 @@ jobs:
           php beacon/scripts/build-installer.php
           php tests/standalone/project.php "$(command -v composer)"
           php tests/security/wire/standalone.php
+      - name: Verify standalone PDO database monitoring
+        if: matrix.php-version == '8.4'
+        run: bash tests/dbm/live.sh
       - name: Verify standalone HTTP and real OTLP receipt
         if: matrix.php-version == '8.4'
         shell: bash
