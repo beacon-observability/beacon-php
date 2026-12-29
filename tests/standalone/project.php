@@ -25,7 +25,8 @@ $args = ['--mode=project', '--project=' . $base . '/application', '--install-dir
 command([PHP_BINARY, $root . '/dist/beacon-setup.php', ...$args, '--skip-extension'], $environment, $base);
 if (is_file($base . '/ini/99-project.ini') || is_dir($base . '/installed/instances')) { throw new RuntimeException('Composer-only phase wrote startup configuration'); }
 command([PHP_BINARY, $root . '/dist/beacon-setup.php', ...$args, '--skip-composer'], $environment, $base);
+$environment['BEACON_SERVICE_MAPPING'] = 'sqlite=Project DB';
 $output = command([PHP_BINARY, $base . '/application/index.php', $base . '/application/vendor/autoload.php'], $environment, $base);
-if (!str_contains($output, 'PDO::query')) { throw new RuntimeException('Project mode failed to auto-instrument PDO: ' . $output); }
+if (!str_contains($output, 'PDO::query') || !str_contains($output, '"db.system.alias": "Project DB"')) { throw new RuntimeException('Project mode failed to auto-instrument PDO: ' . $output); }
 command([PHP_BINARY, $root . '/dist/beacon-setup.php', 'uninstall', ...$args], $environment, $base);
 echo "Advanced project Composer-only/startup phases and PDO integration passed ($base).\n";

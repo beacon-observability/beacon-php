@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beacon\PHP\Dbm;
 
+use Beacon\PHP\Trace\DatabaseAliases;
 use Fiber;
 use OpenTelemetry\API\Trace\Span;
 use OpenTelemetry\API\Trace\SpanKind;
@@ -25,23 +26,22 @@ final class PdoRuntime
     private WeakMap $statements;
     private WeakMap $calls;
     private array $resource;
-    private array $aliases = [];
 
-    private function __construct(private readonly Config $config, private readonly bool $tracing)
+    private function __construct(private readonly Config $config, private readonly bool $tracing, private readonly DatabaseAliases $aliases)
     {
         $this->connections = new WeakMap();
         $this->statements = new WeakMap();
         $this->calls = new WeakMap();
     }
 
-    public static function beforeInstrumentation(bool $tracing): ?self
+    public static function beforeInstrumentation(bool $tracing, DatabaseAliases $aliases): ?self
     {
         $config = Config::parse([
             'BEACON_DBM_PROPAGATION_MODE' => getenv('BEACON_DBM_PROPAGATION_MODE'),
             'BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT' => getenv('BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT'),
         ]);
         if ($config->mode === 'disabled' || !extension_loaded('opentelemetry') || !extension_loaded('pdo')) { return null; }
-        $runtime = new self($config, $tracing);
+        $runtime = new self($config, $tracing, $aliases);
         foreach (self::METHODS as $method) {
             hook(PDO::class, $method, $runtime->capture(...), $runtime->finish(...));
         }
@@ -54,7 +54,6 @@ final class PdoRuntime
         $this->resource = array_intersect_key($resource, array_flip([
             'service.name', 'service.version', 'deployment.environment.name', 'deployment.environment',
         ]));
-        $this->loadAliases((string) getenv('BEACON_SERVICE_MAPPING'));
         hook(PDO::class, '__construct', post: function (PDO $pdo, array $args, mixed $result, ?\Throwable $error): void {
             if (!$error) { $this->connect($pdo, $args[0] ?? null); }
         });
@@ -71,38 +70,19 @@ final class PdoRuntime
         }
     }
 
-    private function loadAliases(string $mapping): void
-    {
-        $invalid = false;
-        foreach (explode(',', $mapping) as $item) {
-            if (trim($item, Config::SPACE) === '') { continue; }
-            [$system, $alias] = array_pad(explode('=', $item, 2), 2, '');
-            $system = Propagation::system($system);
-            $alias = trim($alias, Config::SPACE);
-            if (!preg_match('/^[a-z][a-z0-9._-]*$/D', $system) || $alias === '' || preg_match('/[=\x00-\x1f\x7f]/', $alias)) {
-                $invalid = true;
-                continue;
-            }
-            if (array_key_exists($system, $this->aliases) && $this->aliases[$system] !== $alias) {
-                $invalid = true;
-                $alias = null;
-            }
-            $this->aliases[$system] = $alias;
-        }
-        if ($invalid) { error_log('Beacon DBM: ignored invalid or conflicting database aliases'); }
-    }
-
     private function connect(PDO $pdo, mixed $dsn): void
     {
         // Never parse arbitrary DSNs or credentials as telemetry. Only plain host/dbname tokens qualify.
         if (!is_string($dsn) || !preg_match('/^(pgsql|mysql):/', $dsn, $match)) { return; }
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== $match[1]) { return; }
         $system = $match[1] === 'pgsql' ? 'postgresql' : 'mysql';
+        // auto-pdo reports mysql for both servers. Keep the alias keyed by the emitted driver.
+        $alias = $this->aliases->resolve($system);
         // mysqlnd exposes the server handshake version locally.
         if ($system === 'mysql' && stripos((string) $pdo->getAttribute(PDO::ATTR_SERVER_VERSION), 'mariadb') !== false) {
             $system = 'mariadb';
         }
-        $fields = ['db.system.name' => $system, 'db.system.alias' => $this->aliases[$system] ?? null];
+        $fields = ['db.system.name' => $system, 'db.system.alias' => $alias];
         foreach (explode(';', substr($dsn, strlen($match[0]))) as $part) {
             if (preg_match('/^(host|dbname)=([a-zA-Z0-9_.:-]+)$/D', $part, $value)) {
                 $fields[$value[1] === 'host' ? 'server.address' : 'db.namespace'] = $value[2];
@@ -123,7 +103,7 @@ final class PdoRuntime
         $key = Fiber::getCurrent() ?? $this;
         [$original] = array_pop($this->calls[$key]);
         if ($result instanceof PDOStatement && is_string($original) && $result->queryString !== $original && isset($this->connections[$pdo])) {
-            $this->statements[$result] = [$original, $this->connections[$pdo]['db.system.alias']];
+            $this->statements[$result] = $original;
         }
     }
 
@@ -143,7 +123,6 @@ final class PdoRuntime
             if ($context->isValid() && $context->getSpanId() !== $parentId && !$context->isRemote()) {
                 if ($span instanceof ReadableSpanInterface) {
                     if (!$this->isPdoSpan($span, 'PDO::' . $method)) { return []; }
-                    if (isset($fields['db.system.alias'])) { $span->setAttribute('db.system.alias', $fields['db.system.alias']); }
                 } elseif (!$span instanceof NonRecordingSpan) {
                     return [];
                 }
@@ -166,8 +145,7 @@ final class PdoRuntime
         if (!$this->tracing || !isset($this->statements[$statement])) { return; }
         $span = Span::getCurrent();
         if (!$span instanceof ReadableSpanInterface || !$this->isPdoSpan($span, 'PDOStatement::' . $method)) { return; }
-        [$original, $alias] = $this->statements[$statement];
-        if ($alias !== null) { $span->setAttribute('db.system.alias', $alias); }
+        $original = $this->statements[$statement];
         // The optional linked-statement attribute comes from the annotated queryString.
         if ($span->getAttribute('db.query.text') !== null) {
             $span->setAttribute('db.query.text', mb_convert_encoding($original, 'UTF-8'));

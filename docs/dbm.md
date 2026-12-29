@@ -14,7 +14,7 @@ export OTEL_RESOURCE_ATTRIBUTES='deployment.environment.name=prod,service.versio
 export BEACON_DBM_PROPAGATION_MODE=service
 export BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=false
 # Optional database alias mapping
-export BEACON_SERVICE_MAPPING='postgresql=orders-db,mysql=inventory,mariadb=catalog'
+export BEACON_SERVICE_MAPPING='postgresql=orders-db,mysql=inventory'
 ```
 
 | Mode | PDO query and exec | PDO prepare |
@@ -23,7 +23,11 @@ export BEACON_SERVICE_MAPPING='postgresql=orders-db,mysql=inventory,mariadb=cata
 | `service` | Static service and target metadata | Static metadata |
 | `full` | Static metadata and the current database CLIENT span's traceparent when available | Static metadata only |
 
-The standalone runtime reads these two settings only from environment variables.
+[Database component aliases](database-aliases.md) work independently of DBM.
+When comments are enabled, they share the span mapping. For MariaDB through
+PDO MySQL, use the `mysql` key even though the comment identifies the server as `mariadb`.
+
+The standalone runtime reads the mode and placement settings only from environment variables.
 PHP INI directives and CLI `-d` values have no effect. PHP converts unquoted `false`
 and an empty INI value to the same string, so an INI override could silently change placement.
 The runtime trims ASCII whitespace and compares values case-insensitively. Missing and
