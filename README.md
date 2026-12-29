@@ -61,6 +61,10 @@ existing startup hooks, rollback and advanced Composer project integration.
 
 ## Database monitoring (experimental, opt-in)
 
+Set `BEACON_SERVICE_MAPPING='postgres=orders-db,mongodb=orders-documents'` to export
+`db.system.alias` on matching database client spans even with SQL comments disabled.
+See [database component aliases](docs/database-aliases.md) for supported packages and versions.
+
 The development standalone runtime can add service metadata and optional trace context to
 synchronous PDO queries. The default is disabled. See the [DBM configuration and tested driver matrix](docs/dbm.md)
 before enabling SQL comments.

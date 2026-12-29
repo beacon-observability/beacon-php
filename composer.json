@@ -38,6 +38,7 @@
             "GPBMetadata\\Beacon\\Security\\V1\\": "src/Security/Generated/GPBMetadata/Beacon/Security/V1/"
         },
         "files": [
+            "src/Trace/_autoload.php",
             "src/Security/_autoload.php"
         ]
     },
@@ -48,6 +49,7 @@
         "test": [
             "@php tests/run.php",
             "@php tests/dbm/run.php",
+            "@php tests/dbm/aliases.php",
             "@php tests/security/run.php",
             "@php tests/security/siem.php",
             "@php tests/security/log-record.php",

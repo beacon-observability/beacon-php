@@ -25,7 +25,18 @@ $args = ['--mode=project', '--project=' . $base . '/application', '--install-dir
 command([PHP_BINARY, $root . '/dist/beacon-setup.php', ...$args, '--skip-extension'], $environment, $base);
 if (is_file($base . '/ini/99-project.ini') || is_dir($base . '/installed/instances')) { throw new RuntimeException('Composer-only phase wrote startup configuration'); }
 command([PHP_BINARY, $root . '/dist/beacon-setup.php', ...$args, '--skip-composer'], $environment, $base);
-$output = command([PHP_BINARY, $base . '/application/index.php', $base . '/application/vendor/autoload.php'], $environment, $base);
-if (!str_contains($output, 'PDO::query')) { throw new RuntimeException('Project mode failed to auto-instrument PDO: ' . $output); }
+$environment['BEACON_SERVICE_MAPPING'] = 'sqlite=Project DB';
+$probe = [PHP_BINARY, $base . '/application/index.php', $base . '/application/vendor/autoload.php'];
+foreach (['lazy' => [], 'cli' => ['OTEL_PHP_TRANSACTION_SPAN_ENABLED_CLI' => 'true'],
+    'web' => ['OTEL_PHP_TRANSACTION_SPAN_ENABLED' => 'true', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/probe']] as $case => $settings) {
+    $output = command($probe, $settings + $environment, $base);
+    if (!str_contains($output, 'PDO::query') || substr_count($output, '"db.system.alias": "Project DB"') !== 5
+        || ($case === 'cli' && !str_contains($output, 'index.php",'))
+        || ($case === 'web' && !str_contains($output, '"name": "GET '))) {
+        throw new RuntimeException("Project PDO alias check failed ($case): " . $output);
+    }
+}
+$output = command($probe, ['OTEL_PHP_TRANSACTION_SPAN_ENABLED_CLI' => 'true', 'OTEL_TRACES_SAMPLER' => 'always_off'] + $environment, $base);
+if (str_contains($output, 'PDO::query')) { throw new RuntimeException('AutoRootSpan sampler bypassed'); }
 command([PHP_BINARY, $root . '/dist/beacon-setup.php', 'uninstall', ...$args], $environment, $base);
 echo "Advanced project Composer-only/startup phases and PDO integration passed ($base).\n";

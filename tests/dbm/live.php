@@ -101,7 +101,7 @@ if ($tracing) {
     }
 }
 
-foreach (['postgresql' => 'pg-store', 'mysql' => 'my-store', 'mariadb' => 'maria-store'] as $system => $alias) {
+foreach (['postgresql' => 'pg-store', 'mysql' => 'my-store', 'mariadb' => 'my-store'] as $system => $alias) {
     $pg = $system === 'postgresql';
     $prefix = 'TEST_' . strtoupper($system);
     $host = getenv($prefix . '_HOST') ?: '127.0.0.1';
@@ -137,6 +137,7 @@ foreach (['postgresql' => 'pg-store', 'mysql' => 'my-store', 'mariadb' => 'maria
         $span = end($spans);
         verify($span->getKind() === SpanKind::KIND_CLIENT && $span->getName() === 'PDO::query'
             && $span->getSpanId() === end($observed)->getSpanId() && $span->getAttributes()->get('db.query.text') === $sql, 'root CLIENT SQL');
+        verify($span->getAttributes()->get('db.system.alias') === $alias, 'exported query alias');
     }
     $pdo->exec('CREATE TEMPORARY TABLE dbm_probe (wire TEXT)');
     $insert = 'INSERT INTO dbm_probe ' . $sql;

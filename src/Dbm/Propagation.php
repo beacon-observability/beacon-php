@@ -4,24 +4,16 @@ declare(strict_types=1);
 
 namespace Beacon\PHP\Dbm;
 
+use Beacon\PHP\Trace\DatabaseAliases;
+
 final class Propagation
 {
     public const KEYS = ['db.namespace', 'db.system.alias', 'db.system.name', 'deployment.environment.name',
         'server.address', 'service.name', 'service.version', 'traceparent'];
 
-    private const ALIASES = [
-        'adabas' => 'softwareag.adabas', 'cosmosdb' => 'azure.cosmosdb', 'db2' => 'ibm.db2',
-        'dynamodb' => 'aws.dynamodb', 'firebird' => 'firebirdsql', 'h2' => 'h2database',
-        'hanadb' => 'sap.hana', 'informix' => 'ibm.informix', 'ingres' => 'actian.ingres',
-        'intersystems_cache' => 'intersystems.cache', 'maxdb' => 'sap.maxdb', 'mssql' => 'microsoft.sql_server',
-        'netezza' => 'ibm.netezza', 'oracle' => 'oracle.db', 'postgres' => 'postgresql',
-        'redshift' => 'aws.redshift', 'spanner' => 'gcp.spanner',
-    ];
-
     public static function system(string $name): string
     {
-        $name = strtolower(trim($name, Config::SPACE));
-        return self::ALIASES[$name] ?? $name;
+        return DatabaseAliases::system($name);
     }
 
     private static function field(array $attributes, string $key, string $legacy): string

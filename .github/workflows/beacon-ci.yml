@@ -95,6 +95,7 @@ jobs:
           php beacon/scripts/build-installer.php
           php tests/standalone/project.php "$(command -v composer)"
           php tests/security/wire/standalone.php
+          php tests/dbm/otlp.php
       - name: Verify standalone PDO database monitoring
         if: matrix.php-version == '8.4'
         run: bash tests/dbm/live.sh
@@ -129,6 +130,16 @@ jobs:
           wait "${collector_pid}" || true
           trap - EXIT
           /tmp/security-schema-venv/bin/python tests/standalone/verify-collector.py .otelcol/collector.log
+      - name: Enable optional database client extensions
+        if: matrix.php-version == '8.4'
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: none
+          extensions: pdo_pgsql, mysqli, pgsql, mongodb-2.6.0, bcmath
+      - name: Compare database aliases across peer endpoints
+        if: matrix.php-version == '8.4'
+        run: bash tests/dbm/clients.sh
       - name: Upload standalone candidate
         if: matrix.php-version == '8.4'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
