@@ -27,12 +27,14 @@ foreach ($vectors['system_aliases'] as $from => $to) {
 }
 
 $cases = $vectors['cases'];
-foreach (['pdo', 'mysqli', 'mongodb', 'pdo.extra'] as $component) {
+$supported = ['pdo', 'mysqli', 'mongodb', 'doctrine', 'postgresql', 'laravel.query', 'laravel.redis'];
+$excluded = ['pdo.extra', 'laravel', 'laravel.http.client', 'laravel.queue', 'laravel.redis.extra', 'doctrine.extra'];
+foreach (array_merge($supported, $excluded) as $component) {
     $cases[] = [
         'name' => "Late system and explicit alias ($component)", 'config' => 'postgres=Orders DB',
         'supported' => true, 'component' => $component, 'span_kind' => 'CLIENT',
         'attributes' => ['db.system.name' => 'Postgres', 'db.system.alias' => 'manual'],
-        'expected' => ['attributes' => $component === 'pdo.extra' ? [] : ['db.system.alias' => 'Orders DB']],
+        'expected' => ['attributes' => in_array($component, $excluded, true) ? [] : ['db.system.alias' => 'Orders DB']],
     ];
 }
 foreach ($cases as $case) {

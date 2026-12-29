@@ -35,18 +35,32 @@ one set after span creation. A miss leaves all attributes untouched.
 | --- | --- | --- |
 | `open-telemetry/opentelemetry-auto-pdo` 0.6.0 | `io.opentelemetry.contrib.php.pdo` | Standalone and Composer. SQLite, PostgreSQL 16.15, MySQL 8.4 and MariaDB 11.4 |
 | `open-telemetry/opentelemetry-auto-mysqli` 0.5.0 | `io.opentelemetry.contrib.php.mysqli` | Optional Composer package, MySQL 8.4 queries |
-| `open-telemetry/opentelemetry-auto-mongodb` 0.5.0 | `io.opentelemetry.contrib.php.mongodb` | Optional Composer package, MongoDB 7.0.28 commands with ext-mongodb 2.1.4 |
+| `open-telemetry/opentelemetry-auto-mongodb` 0.5.0 | `io.opentelemetry.contrib.php.mongodb` | Optional Composer package, MongoDB 7.0.28 commands with ext-mongodb 2.6.0 and `mongodb/mongodb` 2.6.0 |
+| `open-telemetry/opentelemetry-auto-postgresql` 0.4.1 | `io.opentelemetry.contrib.php.postgresql` | Manually installed Composer package with ext-pgsql, PostgreSQL 16.15 `pg_query` |
+| `open-telemetry/opentelemetry-auto-doctrine` 0.5.1 | `io.opentelemetry.contrib.php.doctrine` | Doctrine DBAL 4.6.0 PostgreSQL connection spans |
+| `open-telemetry/opentelemetry-auto-laravel` 1.10.0 | `io.opentelemetry.contrib.php.laravel.query` | Laravel 12.78.0 PostgreSQL queries and standalone SQLite |
+| `open-telemetry/opentelemetry-auto-laravel` 1.10.0 | `io.opentelemetry.contrib.php.laravel.redis` | Laravel 12.78.0 Redis command events, Predis 3.9.0 and Redis 7.4 |
 
 The allowlist checks scope names. These package versions describe test coverage, not a
-runtime version filter. Only PDO ships in the standalone runtime. Redis, custom scopes,
-other drivers and package versions are outside this validation.
+runtime version filter. Standalone bundles PDO and Laravel. The PostgreSQL package
+is outside installer discovery. Install it separately for native `pg_*` calls.
+Doctrine 0.5.1 supplies the system on connect. Queries without a system remain
+unchanged. Laravel watchers require the corresponding events, including Redis command
+events. The general Laravel scope, HTTP, queues, cache, direct Predis and phpredis scopes
+are excluded. Only the two exact watcher scopes qualify.
 
 The Beacon extension (1.5.0, commit `97000861a7720142084fe44ce718af60afad1e94`) hooks
-SDK TracerProvider construction after Beacon bootstrap. Providers created earlier in a
-Composer application are outside this binding. The processor joins the existing chain,
-preserving sampling and exporter selection. SDK 1.15.0 (standalone) and 1.16.1 (Composer
-lock) call the experimental writable `onEnding` before read-only `onEnd`. PDO and mysqli
-can supply attributes after start. MongoDB command spans supply them at start.
+SDK TracerProvider construction. The processor joins the existing chain, preserving
+sampling and exporter selection. SDK 1.15.0 (standalone), 1.16.1 (Composer lock) and
+1.21.0 (client fixture) call writable `onEnding` before read-only `onEnd`. PDO, mysqli
+and Laravel can supply attributes after start. MongoDB commands supply them at start.
+
+Composer can start an SDK transaction before loading Beacon, including when
+`OTEL_PHP_TRANSACTION_SPAN_ENABLED_CLI` or `OTEL_PHP_TRANSACTION_SPAN_ENABLED` is true.
+When the SDK span class is already loaded, Beacon invokes the same processor immediately
+before `Span::end` freezes the attributes. This keeps the active provider and root span
+intact. This path runs before other processors' ending callbacks. Spans already ended
+before bootstrap are outside coverage.
 
 [DBM](dbm.md) can remain unset or disabled. When enabled, standalone PDO comments use
 the same parsed mapping. PDO MySQL reports `mysql` for MariaDB connections, so use
@@ -65,10 +79,14 @@ bash tests/dbm/live.sh
 bash tests/dbm/clients.sh
 ```
 
-The first test decodes default OTLP/HTTP exports on loopback. The second checks SQL on
-real servers, including prepared statements and sampling. The third requires Composer,
-Docker, pdo_pgsql, mysqli and mongodb. It installs the optional packages in a temporary
-directory and runs each client against two loopback endpoints. A test processor supplies
+The first test decodes default PDO and Laravel OTLP/HTTP exports on loopback. The second checks SQL on
+real servers, including prepared statements and sampling. The third uses Composer
+2.11.4, Docker, pdo_pgsql, pgsql, mysqli and ext-mongodb 2.6.0. It requires
+`mongodb/mongodb:^2.4.2` and resolves dependencies with Composer security checks enabled.
+It installs optional packages in a temporary directory and runs each client against two
+loopback endpoints. A test processor supplies
 a peer rule for one endpoint because PHP has no bundled peer resolver. In-memory exports
 are compared with the mapping disabled and enabled, using deterministic IDs and a fixed
-Resource. The project installer test also checks the explicit console exporter.
+Resource. The client fixture connects the official Laravel watchers to real database and Redis events.
+The project installer checks the console exporter with lazy startup, CLI and simulated
+web transactions, plus always-off sampling.

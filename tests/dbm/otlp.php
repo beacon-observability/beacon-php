@@ -9,7 +9,13 @@ if (isset($argv[1])) {
     $version = parse_ini_file($root . '/beacon/version.properties')['version'];
     require $root . '/dist/beacon-php-runtime-' . $version . '/bootstrap.php';
     putenv('BEACON_SERVICE_MAPPING=sqlite=changed');
-    (new PDO('sqlite::memory:'))->query('SELECT 1')->fetchColumn();
+    $pdo = new PDO('sqlite::memory:');
+    $pdo->query('SELECT 1')->fetchColumn();
+    require $root . '/beacon/runtime/vendor/autoload.php';
+    $app = new Illuminate\Foundation\Application($root);
+    $db = new Illuminate\Database\SQLiteConnection($pdo, ':memory:', '', ['driver' => 'sqlite']);
+    $db->setEventDispatcher($app->make('events'));
+    $db->select('SELECT 1');
     exit;
 }
 require $root . '/vendor/autoload.php';
@@ -53,20 +59,21 @@ foreach ([
         && !str_contains($errors, 'PRIVATE') && !str_contains($errors, 'mysql='), 'startup warnings ' . $errors);
     $request = new ExportTraceServiceRequest();
     $request->mergeFromString($payload);
-    $found = false;
+    $pending = ['PDO::query' => 'io.opentelemetry.contrib.php.pdo',
+        'sql SELECT' => 'io.opentelemetry.contrib.php.laravel.query'];
     foreach ($request->getResourceSpans() as $resource) {
         foreach ($resource->getScopeSpans() as $scope) {
             foreach ($scope->getSpans() as $span) {
-                if ($span->getName() !== 'PDO::query') { continue; }
+                if (($pending[$span->getName()] ?? null) !== $scope->getScope()->getName()) { continue; }
                 $attributes = [];
                 foreach ($span->getAttributes() as $attr) { $attributes[$attr->getKey()] = $attr->getValue()->getStringValue(); }
                 checkReceipt($attributes['db.system.name'] === 'sqlite'
                     && ($attributes['db.system.alias'] ?? null) === $expected, 'wire attributes');
-                $found = true;
+                unset($pending[$span->getName()]);
             }
         }
     }
-    checkReceipt($found, 'missing query span');
+    checkReceipt(!$pending, 'missing query spans ' . implode(', ', $pending));
 }
 fclose($listener);
 echo "Standalone default OTLP alias checks passed.\n";
